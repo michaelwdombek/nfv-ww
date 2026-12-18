@@ -6,7 +6,7 @@ backups, Terminal & SSH add-on, Zigbee). Details: [the collection README](ansibl
 
 ## Requirements
 
-- Raspberry Pi 4 or 5, SD card or USB SSD, optionally a Zigbee radio.
+- Raspberry Pi 4 or 5, SD card, USB SSD or (Pi 5) NVMe SSD, optionally a Zigbee radio.
 - A Linux controller/laptop with Python, ansible-core 2.20 or later, `xz`, `lsblk`, `wipefs`,
   `partprobe` and sudo (for writing the card).
 
@@ -24,7 +24,9 @@ cp inventory/group_vars/homeassistant/vault.yml.example inventory/group_vars/hom
 # fill in the passwords, then:
 ansible-vault encrypt inventory/group_vars/homeassistant/vault.yml
 
-# 1. Write the card (asks which disk, and for the host name before erasing it)
+# Pi 5 from NVMe: first the bootloader card (see the collection README), then the NVMe in a USB enclosure:
+#   ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host=ha-01 -e media_target=bootloader
+# 1. Write the card or SSD (asks which disk, and for the host name before erasing it)
 ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host=ha-01
 # 2. Boot the Pi, wait until http://<address> answers, and do NOT open the setup page. Then:
 ansible-playbook ansible_collections/nfvww/pi/playbooks/homeassistant.yml -l ha-01

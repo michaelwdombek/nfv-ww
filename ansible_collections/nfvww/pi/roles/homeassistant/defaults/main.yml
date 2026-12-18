@@ -7,6 +7,10 @@
 # 307 to the same path on port 80 (the API modules do not follow redirects).
 homeassistant_url: "http://{{ ansible_host }}"
 
+# How long to wait for Home Assistant before anything is done (seconds). The first boot of
+# Home Assistant OS downloads Home Assistant Core, which can take 20 minutes.
+homeassistant_wait_timeout: 1200
+
 # Owner (admin). Created once by onboarding; the role logs in as it on every run.
 homeassistant_owner_name: Owner
 homeassistant_owner_username: owner

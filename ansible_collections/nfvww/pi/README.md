@@ -6,7 +6,8 @@ Home Assistant OS on a Raspberry Pi 4 or 5, in two steps:
 2. Role `homeassistant` (`playbooks/homeassistant.yml`): set up the new instance over its API.
 
 The hosts come from the inventory of this repository (group `homeassistant`); every host needs
-`pi_os: haos` and `pi_model: 4` or `5`.
+`pi_os: haos` and `pi_model: 4` or `5`. A Pi 5 can boot from an NVMe SSD: see
+[Raspberry Pi 5 with NVMe](#raspberry-pi-5-with-nvme).
 
 ## Role `media`: write a card or SSD
 
@@ -38,11 +39,55 @@ ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K \
 4. Shows device, model, size and current content, and asks for the host name
    (`-e media_confirm=false` skips that).
 5. `wipefs`, then writes the image with `dd`. Home Assistant OS needs no first-boot files.
+   With `pi_boot: nvme` and `pi_pcie_probe` (or `pi_pcie_gen3`), it adds `dtparam=pciex1`
+   (and `dtparam=pciex1_gen=3`) to `config.txt` on `hassos-boot`, in a marked `[all]` block.
 
 At the end it prints the next steps.
 
 New Home Assistant OS release: change URL and checksum in `roles/media/defaults/main.yml`
 (the checksum is the digest of the GitHub release asset).
+
+## Raspberry Pi 5 with NVMe
+
+**Not tested on hardware yet.** Pieces checked: the bootloader update is built and read back
+on the laptop, and the Home Assistant OS 18.5 image has `hassos-boot` as partition 1 with a
+`config.txt`. Whether Home Assistant OS 18.5 boots from NVMe on a Pi 5 is not stated in the Home
+Assistant documentation; the first run on a real Pi will tell.
+
+Host vars:
+
+```yaml
+pi_model: 5
+pi_boot: nvme
+pi_pcie_probe: true    # NVMe boards without HAT+ (e.g. Argon NEO 5 M.2 NVMe); HAT+ boards: false
+pi_pcie_gen3: false    # optional, faster, not certified by Raspberry Pi
+```
+
+1. **Bootloader card** (once per Pi), any SD card:
+
+   ```bash
+   ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host=ha-01 -e media_target=bootloader
+   ```
+
+   Downloads `pieeprom-*.bin`, `recovery.bin` and `rpi-eeprom-config` from a pinned
+   `raspberrypi/rpi-eeprom` commit (checked by sha256), keeps the image's own config and sets
+   only `BOOT_ORDER=0xf416` (NVMe, SD, USB) and, with `pi_pcie_probe`, `PCIE_PROBE=1`. It reads
+   the config back from `pieeprom.upd`, writes `pieeprom.sig` (sha256 and time, as
+   `rpi-eeprom-digest` does without a key) and puts the three files on a new FAT32 partition.
+   Needs `python3`, `sfdisk` and `mkfs.vfat` on the laptop.
+
+   On the Pi 5: card in, power on, wait for a green screen (HDMI) and a fast blinking LED,
+   power off, card out. A red screen means the update failed: the old bootloader stays.
+   Argon's own script for the NEO 5 sets the same `BOOT_ORDER` and `PCIE_PROBE`, plus
+   `BOOT_UART=1`, `WAKE_ON_GPIO=0` and `POWER_OFF_ON_HALT=1`, which this role leaves as they are.
+
+2. **Image on the NVMe**: put the SSD into a USB enclosure on the laptop (an NVMe in the
+   laptop's own M.2 slot is refused on purpose) and run `flash.yml` as usual.
+3. SSD into the Pi, no SD card, power on, then `homeassistant.yml`. It waits until Home
+   Assistant answers.
+
+New bootloader release: change `media_eeprom_commit`, the file name and the checksums in
+`roles/media/defaults/main.yml`.
 
 ## Role `homeassistant`: set up a new Home Assistant
 
@@ -55,7 +100,9 @@ on the controller.
 ansible-playbook ansible_collections/nfvww/pi/playbooks/homeassistant.yml -l ha-01
 ```
 
-A new instance: run it right after the first boot, **before** anyone opens the setup page.
+A new instance: run it right after the first boot, **before** anyone opens the setup page. It
+first waits until Home Assistant answers (`homeassistant_wait_timeout`, default 1200 s: the
+first boot downloads Home Assistant Core); `ansible_host` must be the Pi's address.
 Onboarding works only once, and whoever completes it becomes the owner. If the owner exists
 already and the role cannot log in as it, the role stops before changing anything and says
 so. Every step is idempotent, so later runs only bring back settings that changed.
@@ -65,8 +112,9 @@ still logs in, and that creates a token (valid one day) in Home Assistant.
 
 1. Onboarding: creates the owner (`homeassistant_owner_username`, password from the vault).
 2. Logs in as the owner; the token lasts one day and is never written anywhere.
-3. Core configuration: name, location (`homeassistant_latitude` / `_longitude`, left alone
-   when unset), time zone, country, currency, units, internal URL.
+3. Core configuration: name (`homeassistant_location_name`, default: the inventory name),
+   location (`homeassistant_latitude` / `_longitude`, left alone when unset), time zone,
+   country, currency, units, internal URL.
 4. Analytics: all off.
 5. Users without admin rights (`homeassistant_users`); a password is set only on creation.
 6. Automatic backups: daily, encrypted with `homeassistant_backup_password`, to

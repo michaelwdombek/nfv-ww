@@ -1,0 +1,108 @@
+---
+# media_target=image: write the Home Assistant OS image for pi_host to pi_device.
+
+- name: Pick the image for {{ pi_host }}
+  ansible.builtin.set_fact:
+    media_image: "{{ media_images.get(media_os ~ '-' ~ media_model, {}) }}"
+
+- name: Check that an image exists for this Pi
+  ansible.builtin.assert:
+    that: media_image.url is defined
+    fail_msg: >-
+      No image for {{ pi_host }}: pi_os={{ media_os }}, pi_model={{ media_model }}.
+      Images exist for {{ media_images.keys() | join(', ') }}. Set pi_model in the inventory.
+    quiet: true
+
+# --- Which disk (before the download, so the question comes right away) ---------
+
+- name: Find the card or disk
+  ansible.builtin.include_tasks: discover.yml
+
+# --- Download (as the user) -------------------------------------------------------
+
+- name: Create the image cache
+  ansible.builtin.file:
+    path: "{{ media_cache_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Download {{ media_image.url | basename }}
+  ansible.builtin.get_url:
+    url: "{{ media_image.url }}"
+    dest: "{{ media_cache_dir }}/{{ media_image.url | basename }}"
+    checksum: "{{ media_image.checksum }}"
+    mode: "0644"
+    timeout: 60
+
+# --- The target disk (checked, confirmed, cleared) -------------------------------
+
+- name: Check and clear {{ pi_device }}
+  ansible.builtin.include_tasks: target.yml
+  vars:
+    media_writes: "{{ media_image.url | basename }} ({{ media_os }}{{ ', NVMe boot' if media_boot == 'nvme' else '' }})"
+
+# --- Write (root) ---------------------------------------------------------------
+
+- name: Write the image (takes minutes) - {{ media_image.url | basename }}
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      {{ _reader }} | dd of={{ pi_device | quote }} bs=4M iflag=fullblock oflag=direct conv=fsync status=none
+    executable: /bin/bash
+  vars:
+    _src: "{{ media_cache_dir }}/{{ media_image.url | basename }}"
+    _reader: "xz -dc {{ _src | quote }}"
+  become: true
+  changed_when: true
+
+- name: Re-read the partition table
+  ansible.builtin.include_tasks: reread.yml
+
+# Boards without HAT+ (e.g. Argon NEO 5): Linux only sees the NVMe with the PCIe connector on.
+- name: PCIe settings in config.txt
+  ansible.builtin.include_tasks: config_txt.yml
+  when: media_boot == 'nvme' and (media_pcie_probe or media_pcie_gen3)
+
+- name: Flush and unmount what the desktop mounted meanwhile
+  ansible.builtin.include_tasks: automounts.yml
+
+- name: Flush write caches
+  ansible.builtin.command: sync
+  become: true
+  changed_when: false
+
+# One multi-line string, not a list: the yaml callback prints it as a block, without
+# re-wrapping and quoting every line.
+- name: Next steps
+  ansible.builtin.debug:
+    msg: "{{ (_header + '\n\n' + (_nvme + '\n' if media_boot == 'nvme' else '') + _cable + '\n' + media_next_steps[media_os]) | trim }}"
+  vars:
+    _host: "{{ hostvars[pi_host] }}"
+    _address: "{{ _host.ansible_host | default('') }}"
+    _header: "{{ pi_device | basename }} is ready for {{ pi_host }}. Remove it and put it into the Pi."
+    _cable: |
+      1. Cable and power on
+         Plug in radio sticks (Zigbee) before powering on.
+         Address:  {{ _address or 'none planned (set ansible_host in the inventory)' }}
+         Give the Pi a fixed address for that: a DHCP reservation for its MAC on your router.
+    _nvme: |
+      0. Pi 5 bootloader (once per Pi)
+         The Pi boots from NVMe only with a bootloader that looks for it{{ ' and probes PCIe (pi_pcie_probe)' if media_pcie_probe else '' }}.
+         If not done yet: write the bootloader card and run it on the Pi first:
+           ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host={{ pi_host }} -e media_target=bootloader
+         Then put the NVMe into the Pi, with no SD card inserted.
+
+    media_next_steps:
+      haos: |
+        2. Wait until the Pi answers (about 10 minutes; homeassistant.yml waits for it)
+           http://{{ _address or '<address>' }} (port 80)
+
+        3. Set up
+           New instance: do NOT open the setup page. Run at once (it creates the owner,
+           backups and SSH):
+             ansible-playbook ansible_collections/nfvww/pi/playbooks/homeassistant.yml -l {{ pi_host }}
+           Rebuild: open the page, "Upload backup", select everything, enter the backup
+           encryption key, restore (do not refresh), then log in with the old account.
+
+        4. Afterwards
+           Keep the network on DHCP (the address comes from the reservation).

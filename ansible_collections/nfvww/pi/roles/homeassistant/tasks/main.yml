@@ -24,6 +24,29 @@
         quiet: true
       when: homeassistant_ssh_addon | bool
 
+    # A new Home Assistant OS first shows a landing page while it downloads Home Assistant Core;
+    # that page answers HTTP too, but not with the onboarding JSON. Read-only, also in --check.
+    - name: Wait until Home Assistant answers, timeout in seconds {{ homeassistant_wait_timeout }}
+      ansible.builtin.uri:
+        url: "{{ homeassistant_url }}/api/onboarding"
+        return_content: true
+        status_code: [200]
+      register: _homeassistant_ready
+      until: _homeassistant_ready.json is defined and _homeassistant_ready.json is sequence
+      retries: "{{ (homeassistant_wait_timeout | int / 10) | round(0, 'ceil') | int }}"
+      delay: 10
+      failed_when: false
+      check_mode: false
+
+    - name: Stop, Home Assistant does not answer
+      ansible.builtin.fail:
+        msg: >-
+          No answer from {{ homeassistant_url }}/api/onboarding within {{ homeassistant_wait_timeout }} s
+          ({{ _homeassistant_ready.msg | default('no message') }}). Check that the Pi is on, that
+          {{ ansible_host }} is its address, and that http://{{ ansible_host }} shows Home Assistant
+          (the first boot can take 20 minutes). Nothing was changed.
+      when: not (_homeassistant_ready.json is defined and _homeassistant_ready.json is sequence)
+
     - name: Onboarding and login
       block:
         # Creates the owner on a new instance (whoever completes this first owns Home Assistant,
