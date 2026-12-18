@@ -1,0 +1,61 @@
+---
+# Home Assistant OS, pi_boot: nvme: switch on the PCIe connector in config.txt on hassos-boot
+# (partition 1). HAT+ boards are detected without this; boards without HAT+ (pi_pcie_probe,
+# e.g. Argon NEO 5) need it, or Linux does not see the NVMe. Gen 3 (pi_pcie_gen3) is faster but
+# not certified by Raspberry Pi.
+
+- name: Check that partition 1 is hassos-boot
+  ansible.builtin.command:
+    argv: [lsblk, --noheadings, --nodeps, -o, PARTLABEL, "{{ pi_device }}-part1"]
+  register: media_bootpart
+  changed_when: false
+  check_mode: false
+  failed_when: media_bootpart.stdout | trim != 'hassos-boot'
+
+- name: Create a mount point
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: nfvww-pi-
+  become: true
+  register: media_mnt
+
+- name: PCIe in config.txt
+  become: true
+  block:
+    - name: Mount hassos-boot
+      ansible.builtin.command:
+        argv: [mount, -t, vfat, "{{ pi_device }}-part1", "{{ media_mnt.path }}"]
+      changed_when: true
+
+    # vfat ignores case: this is CONFIG.TXT in the image. [all] first, so that the block never
+    # ends up inside a [cm4] or [pi4] section.
+    - name: Switch on the PCIe connector
+      ansible.builtin.blockinfile:
+        path: "{{ media_mnt.path }}/config.txt"
+        marker: "# {mark} nfvww.pi: NVMe boot"
+        block: |
+          [all]
+          dtparam=pciex1
+          {% if media_pcie_gen3 %}
+          dtparam=pciex1_gen=3
+          {% endif %}
+
+  always:
+    - name: Unmount hassos-boot
+      ansible.builtin.command:
+        argv: [umount, "{{ media_mnt.path }}"]
+      changed_when: true
+      failed_when: false
+      register: media_umount
+
+    # Only once it is unmounted: removing a mounted directory would delete the files on the disk.
+    - name: Remove the mount point
+      ansible.builtin.command:
+        argv: [rmdir, "{{ media_mnt.path }}"]
+      changed_when: true
+      when: media_umount.rc | default(1) == 0
+
+    - name: Stop if the disk is still mounted
+      ansible.builtin.fail:
+        msg: "Could not unmount {{ media_mnt.path }}: {{ media_umount.stderr | default('') }}. Unmount it before removing the disk."
+      when: media_umount.rc | default(0) != 0

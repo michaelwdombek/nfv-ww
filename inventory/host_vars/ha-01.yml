@@ -1,5 +1,14 @@
 ---
+# Raspberry Pi 5 booting from an NVMe SSD (default: Pi 4 from SD/USB, group_vars/homeassistant):
+# pi_model: 5
+# pi_boot: nvme           # needs the bootloader card first: flash.yml -e media_target=bootloader
+# pi_pcie_probe: true     # NVMe boards without HAT+, e.g. Argon NEO 5 M.2 NVMe
+# pi_pcie_gen3: false     # PCIe Gen 3: faster, not certified by Raspberry Pi
+
 # nfvww.pi.homeassistant. All optional; see roles/homeassistant/defaults/main.yml.
+
+# Name shown in Home Assistant (default: the inventory name, ha-01).
+# homeassistant_location_name: Home
 
 # Location (left as it is in Home Assistant when unset).
 # homeassistant_latitude: 0.0

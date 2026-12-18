@@ -30,3 +30,27 @@ media_images:
   haos-5:
     url: https://github.com/home-assistant/operating-system/releases/download/18.5/haos_rpi5-64-18.5.img.xz
     checksum: sha256:79004a2fda343f7cb9e6c510bfc56acac25f684d2ad20b7b116ef17c4c4b0136
+
+# What flash.yml writes (-e media_target=...):
+#   image       the Home Assistant OS image (default)
+#   bootloader  Pi 5 only, with pi_boot: nvme: an SD card that updates the bootloader EEPROM
+media_target: image
+
+# Pi 5 bootloader (media_target=bootloader), from github.com/raspberrypi/rpi-eeprom, pinned to a
+# commit: a new release = new commit, file name and checksums here. The image is from the
+# "default" channel; its own config is kept and only these settings change:
+#   BOOT_ORDER  0xf416: NVMe first, then SD, then USB, then repeat
+#   PCIE_PROBE  1 if the host has pi_pcie_probe: true (NVMe boards without HAT+)
+media_eeprom_commit: 21f50c3f080d2429ecb0d29f5a428ebb6c234dc8
+media_eeprom_files:
+  pieeprom:
+    path: firmware-2712/default/pieeprom-2026-12-02.bin
+    checksum: sha256:fe6328c136ec79210c8f025b2889b3b924e0a04b1af6f427d7cf078295ca1adc
+  recovery:
+    path: firmware-2712/default/recovery.bin
+    checksum: sha256:e4ec4a6ac43d84698b82e631673277a687d65abac6e4e6cd53d02757f1543f23
+  # Reads and replaces the config inside the image; runs on the laptop (Python 3).
+  config_tool:
+    path: rpi-eeprom-config
+    checksum: sha256:1374a5ac161fca898b1010a882c71e10153ac2723258c3b9d2e34d5cc1a7ee74
+media_eeprom_boot_order: "0xf416"

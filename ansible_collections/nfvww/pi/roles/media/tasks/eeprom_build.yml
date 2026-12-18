@@ -1,0 +1,127 @@
+---
+# Downloads the pinned rpi-eeprom files and builds recovery.bin, pieeprom.upd and pieeprom.sig
+# in a temporary directory (media_eeprom_build.path). As the user, nothing is written to a disk.
+
+# --- Download (as the user) -------------------------------------------------------
+
+- name: Create the bootloader cache
+  ansible.builtin.file:
+    path: "{{ _dir }}"
+    state: directory
+    mode: "0700"
+  vars:
+    _dir: "{{ media_cache_dir }}/rpi-eeprom-{{ media_eeprom_commit[:12] }}"
+
+- name: Download {{ item.value.path | basename }}
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/raspberrypi/rpi-eeprom/{{ media_eeprom_commit }}/{{ item.value.path }}"
+    dest: "{{ media_cache_dir }}/rpi-eeprom-{{ media_eeprom_commit[:12] }}/{{ item.value.path | basename }}"
+    checksum: "{{ item.value.checksum }}"
+    mode: "0644"
+    timeout: 60
+  loop: "{{ media_eeprom_files | dict2items }}"
+  loop_control:
+    label: "{{ item.value.path }}"
+
+# --- Build pieeprom.upd and pieeprom.sig (as the user, in a temporary directory) ---
+
+- name: Create a build directory
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: nfvww-eeprom-
+  register: media_eeprom_build
+
+- name: Build the bootloader update
+  vars:
+    _cache: "{{ media_cache_dir }}/rpi-eeprom-{{ media_eeprom_commit[:12] }}"
+    _tool: "{{ _cache }}/{{ media_eeprom_files.config_tool.path | basename }}"
+    _image: "{{ _cache }}/{{ media_eeprom_files.pieeprom.path | basename }}"
+    _build: "{{ media_eeprom_build.path }}"
+    _settings:
+      BOOT_ORDER: "{{ media_eeprom_boot_order }}"
+      PCIE_PROBE: "{{ '1' if media_pcie_probe else omit }}"
+  block:
+    # -I: nothing from the current directory or the environment is imported.
+    - name: Read the config of the pinned image
+      ansible.builtin.command:
+        argv: [python3, -I, "{{ _tool }}", "{{ _image }}"]
+        chdir: "{{ _build }}"
+      register: media_eeprom_base
+      changed_when: false
+      check_mode: false
+
+    # Appending at the end is right only while the whole config is one [all] section.
+    - name: Check that the image config is one [all] section
+      ansible.builtin.assert:
+        that:
+          - media_eeprom_base.stdout_lines | select('match', '^\s*\[') | list == ['[all]']
+          - (media_eeprom_base.stdout_lines | first | trim) == '[all]'
+        fail_msg: >-
+          Unexpected config in {{ _image | basename }} (more than an [all] section):
+          {{ media_eeprom_base.stdout_lines | join(' | ') }}. Check the pinned image.
+        quiet: true
+
+    - name: Write boot.conf
+      ansible.builtin.copy:
+        dest: "{{ _build }}/boot.conf"
+        mode: "0644"
+        content: |
+          {% for line in media_eeprom_base.stdout_lines if line | trim and (line.split('=')[0] | trim) not in _settings %}
+          {{ line | trim }}
+          {% endfor %}
+          {% for key, value in _settings.items() if value != omit %}
+          {{ key }}={{ value }}
+          {% endfor %}
+      check_mode: false
+
+    - name: Read boot.conf back
+      ansible.builtin.slurp:
+        src: "{{ _build }}/boot.conf"
+      register: media_eeprom_conf
+
+    - name: Embed boot.conf into pieeprom.upd
+      ansible.builtin.command:
+        argv: [python3, -I, "{{ _tool }}", --config, boot.conf, --out, pieeprom.upd, "{{ _image }}"]
+        chdir: "{{ _build }}"
+      changed_when: true
+      check_mode: false
+
+    - name: Read the config back from pieeprom.upd
+      ansible.builtin.command:
+        argv: [python3, -I, "{{ _tool }}", pieeprom.upd]
+        chdir: "{{ _build }}"
+      register: media_eeprom_check
+      changed_when: false
+      check_mode: false
+
+    - name: Check the embedded config
+      ansible.builtin.assert:
+        that: >-
+          media_eeprom_check.stdout_lines | map('trim') | select | list
+          == (media_eeprom_conf.content | b64decode).splitlines() | map('trim') | select | list
+        fail_msg: >-
+          pieeprom.upd does not hold boot.conf. Embedded: {{ media_eeprom_check.stdout_lines | join(' | ') }}
+        quiet: true
+
+    - name: Checksum of pieeprom.upd
+      ansible.builtin.stat:
+        path: "{{ _build }}/pieeprom.upd"
+        checksum_algorithm: sha256
+      register: media_eeprom_upd
+
+    # The format of rpi-eeprom-digest without a key: the sha256 on the first line, then the time.
+    - name: Write pieeprom.sig
+      ansible.builtin.copy:
+        dest: "{{ _build }}/pieeprom.sig"
+        mode: "0644"
+        content: |
+          {{ media_eeprom_upd.stat.checksum }}
+          ts: {{ now(utc=true).strftime('%s') }}
+      check_mode: false
+
+    - name: Copy recovery.bin into the build directory
+      ansible.builtin.copy:
+        src: "{{ _cache }}/{{ media_eeprom_files.recovery.path | basename }}"
+        dest: "{{ _build }}/recovery.bin"
+        mode: "0644"
+      check_mode: false

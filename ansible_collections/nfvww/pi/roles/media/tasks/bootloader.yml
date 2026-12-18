@@ -1,0 +1,124 @@
+---
+# media_target=bootloader: an SD card that updates the bootloader EEPROM of a Raspberry Pi 5
+# for NVMe boot. The Pi runs recovery.bin from the card, writes pieeprom.upd (checked against
+# pieeprom.sig), and shows green on HDMI and a fast blinking LED when done.
+#
+# A bootloader config that does not boot can only be fixed by flashing a good one, so only
+# BOOT_ORDER and PCIE_PROBE are changed; everything else stays as in the pinned image.
+
+- name: Check the tools for the bootloader card
+  ansible.builtin.command:
+    argv: [sh, -c, "PATH=$PATH:/usr/sbin:/sbin command -v {{ item }}"]
+  loop: [python3, sfdisk, mkfs.vfat]
+  changed_when: false
+  check_mode: false
+
+# --- Which card (before the download, so the question comes right away) ---------
+
+- name: Find the card
+  ansible.builtin.include_tasks: discover.yml
+
+# --- Download and build (as the user) ---------------------------------------------
+
+- name: Build the bootloader update
+  ansible.builtin.include_tasks: eeprom_build.yml
+
+# --- The card (checked, confirmed, cleared) ----------------------------------------
+
+- name: Check and clear {{ pi_device }}
+  ansible.builtin.include_tasks: target.yml
+  vars:
+    media_writes: >-
+      a Pi 5 bootloader update card (BOOT_ORDER={{ media_eeprom_boot_order }}{{ ', PCIE_PROBE=1' if media_pcie_probe else '' }})
+
+# --- Write (root) ---------------------------------------------------------------
+
+- name: One FAT32 partition
+  ansible.builtin.command:
+    argv: [sfdisk, --quiet, "{{ pi_device }}"]
+    stdin: |
+      label: dos
+      type=c
+  become: true
+  changed_when: true
+
+- name: Re-read the partition table
+  ansible.builtin.include_tasks: reread.yml
+
+- name: Format the partition
+  ansible.builtin.command:
+    argv: [mkfs.vfat, -F, "32", -n, BOOTLOADER, "{{ pi_device }}-part1"]
+  become: true
+  changed_when: true
+
+- name: Create a mount point
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: nfvww-pi-
+  become: true
+  register: media_mnt
+
+- name: Copy the bootloader files to the card
+  become: true
+  block:
+    - name: Mount the card
+      ansible.builtin.command:
+        argv: [mount, -t, vfat, "{{ pi_device }}-part1", "{{ media_mnt.path }}"]
+      changed_when: true
+
+    - name: Copy recovery.bin, pieeprom.upd and pieeprom.sig
+      ansible.builtin.copy:
+        src: "{{ media_eeprom_build.path }}/{{ item }}"
+        dest: "{{ media_mnt.path }}/{{ item }}"
+        mode: "0644"
+      loop: [recovery.bin, pieeprom.upd, pieeprom.sig]
+
+  always:
+    - name: Unmount the card
+      ansible.builtin.command:
+        argv: [umount, "{{ media_mnt.path }}"]
+      changed_when: true
+      failed_when: false
+      register: media_umount
+
+    # Only once it is unmounted: removing a mounted directory would delete the files on the disk.
+    - name: Remove the mount point
+      ansible.builtin.command:
+        argv: [rmdir, "{{ media_mnt.path }}"]
+      changed_when: true
+      when: media_umount.rc | default(1) == 0
+
+    - name: Stop if the disk is still mounted
+      ansible.builtin.fail:
+        msg: "Could not unmount {{ media_mnt.path }}: {{ media_umount.stderr | default('') }}. Unmount it before removing the disk."
+      when: media_umount.rc | default(0) != 0
+
+- name: Remove the build directory
+  ansible.builtin.file:
+    path: "{{ media_eeprom_build.path }}"
+    state: absent
+
+- name: Flush and unmount what the desktop mounted meanwhile
+  ansible.builtin.include_tasks: automounts.yml
+
+- name: Flush write caches
+  ansible.builtin.command: sync
+  become: true
+  changed_when: false
+
+- name: Next steps
+  ansible.builtin.debug:
+    msg: |-
+      {{ pi_device | basename }} is a Pi 5 bootloader card for {{ pi_host }}
+      (BOOT_ORDER={{ media_eeprom_boot_order }}{{ ', PCIE_PROBE=1' if media_pcie_probe else '' }}). Remove it.
+
+      1. Update the bootloader
+         Put the card into the Pi 5 (NVMe may stay in or out), with HDMI connected if you can,
+         and power on. Wait until the screen is green and the green LED blinks fast
+         (a minute or less). Red screen or a blink code: the update failed, nothing else to do
+         with this card; keep the old bootloader and check the message.
+         Power off and remove the card.
+
+      2. Home Assistant on the NVMe
+         Put the NVMe into a USB enclosure on this laptop and write the image:
+           ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host={{ pi_host }}
