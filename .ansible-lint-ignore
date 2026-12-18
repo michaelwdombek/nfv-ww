@@ -1,0 +1,4 @@
+# nfvww.pi media: pi_device is the role's input; discover.yml sets it from the picked disk.
+ansible_collections/nfvww/pi/roles/media/tasks/discover.yml var-naming[no-role-prefix]
+# egors.homeassistant needs ansible-core 2.20; ansible-lint's list of versions may lag behind.
+ansible_collections/nfvww/pi/meta/runtime.yml meta-runtime[unsupported-version]

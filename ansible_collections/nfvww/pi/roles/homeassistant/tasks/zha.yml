@@ -1,0 +1,83 @@
+---
+# Included by main.yml only while Home Assistant has no ZHA entry. Forms a NEW Zigbee network
+# on homeassistant_zha_device: devices are paired in Home Assistant afterwards.
+#
+# The ZHA config flow as of HA 2026.12 (homeassistant/components/zha/config_flow.py):
+#   choose_serial_port (path) -> radio type detected -> menu choose_setup_strategy
+#   -> setup_strategy_recommended -> form_new_network (progress step) -> entry created.
+# egors.homeassistant.config_entry stops on progress steps, so these tasks run the flow over
+# REST and poll it through the progress step.
+- name: Zigbee (ZHA) would form a new network on {{ homeassistant_zha_device }}
+  ansible.builtin.debug:
+    msg: No ZHA entry yet; a real run forms a new Zigbee network on this radio.
+  changed_when: true
+  when: ansible_check_mode
+
+- name: Zigbee (ZHA) on {{ homeassistant_zha_device }}
+  when: not ansible_check_mode
+  module_defaults:
+    ansible.builtin.uri:
+      method: POST
+      body_format: json
+      headers:
+        Authorization: "Bearer {{ _homeassistant_login.token }}"
+  block:
+    - name: Start the ZHA config flow
+      ansible.builtin.uri:
+        url: "{{ homeassistant_url }}/api/config/config_entries/flow"
+        body: {handler: zha, show_advanced_options: false}
+      register: _homeassistant_zha_flow
+      failed_when: >-
+        _homeassistant_zha_flow.status != 200
+        or _homeassistant_zha_flow.json.step_id | default('') != 'choose_serial_port'
+
+    - name: Choose the radio (the radio type is detected)
+      ansible.builtin.uri:
+        url: "{{ homeassistant_url }}/api/config/config_entries/flow/{{ _homeassistant_zha_flow.json.flow_id }}"
+        body: {path: "{{ homeassistant_zha_device }}"}
+      register: _homeassistant_zha_step
+      failed_when: >-
+        _homeassistant_zha_step.status != 200
+        or _homeassistant_zha_step.json.step_id | default('') != 'choose_setup_strategy'
+
+    # Erases whatever network settings the radio holds and forms a new network.
+    - name: Recommended setup (form a new network)
+      ansible.builtin.uri:
+        url: "{{ homeassistant_url }}/api/config/config_entries/flow/{{ _homeassistant_zha_flow.json.flow_id }}"
+        body: {next_step_id: setup_strategy_recommended}
+      register: _homeassistant_zha_step
+      changed_when: true
+      failed_when: >-
+        _homeassistant_zha_step.status != 200
+        or _homeassistant_zha_step.json.type | default('') not in ['progress', 'create_entry']
+
+    # Polling is what finishes the flow: once the network is formed, HA only moves it to
+    # progress_done. A GET (helpers/data_entry_flow.py: async_configure) then runs it on to
+    # create_entry, as the browser does.
+    - name: Wait until the network is formed and the entry created
+      ansible.builtin.uri:
+        url: "{{ homeassistant_url }}/api/config/config_entries/flow/{{ _homeassistant_zha_flow.json.flow_id }}"
+        method: GET
+      register: _homeassistant_zha_step
+      until: _homeassistant_zha_step.json.type | default('') != 'progress'
+      retries: 30
+      delay: 4
+      failed_when: >-
+        _homeassistant_zha_step.status != 200
+        or _homeassistant_zha_step.json.type | default('') not in ['progress', 'create_entry']
+      when: _homeassistant_zha_step.json.type == 'progress'
+
+  rescue:
+    - name: Cancel the ZHA config flow
+      ansible.builtin.uri:
+        url: "{{ homeassistant_url }}/api/config/config_entries/flow/{{ _homeassistant_zha_flow.json.flow_id }}"
+        method: DELETE
+        status_code: [200, 404]
+      when: _homeassistant_zha_flow.json.flow_id is defined
+
+    - name: Report the failed ZHA setup
+      ansible.builtin.fail:
+        msg: >-
+          ZHA setup failed at {{ ansible_failed_task.name }}. Home Assistant answered:
+          {{ (ansible_failed_result.json | default(ansible_failed_result.msg | default('')))
+             | to_json }}

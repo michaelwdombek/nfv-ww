@@ -1,0 +1,18 @@
+---
+# Desktops mount card partitions under /run/media/<user>/ on their own, also right after
+# the image is written. Unmount those; anything mounted elsewhere was refused earlier.
+- name: List mounts on {{ pi_device }}
+  ansible.builtin.command:
+    argv: [lsblk, --json, --list, -o, "PATH,MOUNTPOINTS", "{{ pi_device }}"]
+  register: media_automounts
+  changed_when: false
+  check_mode: false
+
+- name: Unmount desktop automounts
+  ansible.builtin.command:
+    argv: [umount, "{{ item }}"]
+  become: true
+  changed_when: true
+  loop: >-
+    {{ (media_automounts.stdout | from_json).blockdevices | map(attribute='mountpoints') | flatten
+       | select('string') | select('match', '/run/media/') | list }}

@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: "michaelwdombek (https://github.com/michaelwdombek)"
+  description: "Set up a new Home Assistant (OS) over its API: owner, core configuration, users, backups, SSH add-on"
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.20"
+  platforms:
+    - name: GenericLinux
+      versions: [all]
+dependencies: []

@@ -1,0 +1,4 @@
+# Controller Python packages: pip install -r requirements.txt (in the Ansible venv).
+ansible-core>=2.20    # egors.homeassistant
+requests
+websocket-client     # egors.homeassistant, nfvww.pi.ha_addon

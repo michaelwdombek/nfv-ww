@@ -1,0 +1,32 @@
+---
+# Runs on the laptop. Inputs (extra vars):
+#   pi_host:   inventory name of the Pi (its pi_os / pi_model pick the image)
+#   pi_device: the target disk, as /dev/disk/by-id/... (nothing else is accepted);
+#              optional: without it the attached cards and disks are listed to pick from
+
+# Downloads are kept here and reused while the checksum matches.
+media_cache_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.cache/nfvww-pi"
+
+# Ask for the host name before overwriting the disk. false only for scripted runs
+# (then pi_device is required: a disk is never picked without asking).
+media_confirm: true
+
+# Recognize what is on a card from its partition labels (any one label matches), so the
+# disk list and the confirmation say "Home Assistant OS" instead of just partitions.
+media_known_labels:
+  - {name: PiKVM OS, labels: [PIBOOT, PIPST, PIROOT, PIMSD]}
+  - {name: Home Assistant OS, labels: [hassos-boot, hassos-overlay, hassos-data]}
+  - {name: Debian (raspi image), labels: [RASPIFIRM, RASPIROOT]}
+  - {name: Raspberry Pi OS, labels: [bootfs, rootfs]}
+  - {name: Ubuntu, labels: [system-boot, writable]}
+
+# Images by "<pi_os>-<pi_model>". Pinned: a new release = new URL + checksum here
+# (sha256 = digest of the GitHub release asset). Format: .img.xz, decompressed while writing.
+media_images:
+  # Home Assistant OS 18.5. Needs no first-boot files.
+  haos-4:
+    url: https://github.com/home-assistant/operating-system/releases/download/18.5/haos_rpi4-64-18.5.img.xz
+    checksum: sha256:779431180f4dbe4d2c33801e6bfe1d6fbff9ff4434f56a15282d0f23d45bdef8
+  haos-5:
+    url: https://github.com/home-assistant/operating-system/releases/download/18.5/haos_rpi5-64-18.5.img.xz
+    checksum: sha256:79004a2fda343f7cb9e6c510bfc56acac25f684d2ad20b7b116ef17c4c4b0136

@@ -1,0 +1,5 @@
+---
+# Collections installed from requirements.yml are not ours to lint.
+exclude_paths:
+  - ansible_collections/egors/
+  - .ansible/

@@ -1,0 +1,14 @@
+---
+# nfvww.pi.homeassistant. All optional; see roles/homeassistant/defaults/main.yml.
+
+# Location (left as it is in Home Assistant when unset).
+# homeassistant_latitude: 0.0
+# homeassistant_longitude: 0.0
+
+# Zigbee radio: its /dev/serial/by-id/... path (Settings > System > Hardware > All hardware).
+# homeassistant_zha_device: /dev/serial/by-id/usb-<vendor>_<model>_<serial>-if00-port0
+
+# Users without admin rights. Password from the vault.
+# homeassistant_users:
+#   - username: jane
+#     password: "{{ vault_homeassistant_jane_password }}"

@@ -1,0 +1,17 @@
+---
+- name: Tell the kernel about the new partitions
+  ansible.builtin.command:
+    argv: [partprobe, "{{ pi_device }}"]
+  become: true
+  changed_when: false
+
+- name: Wait for udev
+  ansible.builtin.command:
+    argv: [udevadm, settle]
+  become: true
+  changed_when: false
+
+- name: Wait for the first partition
+  ansible.builtin.wait_for:
+    path: "{{ pi_device }}-part1"
+    timeout: 30

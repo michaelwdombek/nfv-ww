@@ -1,0 +1,4 @@
+---
+# Public SSH keys that may log in (Terminal & SSH add-on of Home Assistant).
+# TODO: add your public key(s), e.g. 'ssh-ed25519 AAAA... you@laptop'.
+common_authorized_keys: []

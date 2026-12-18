@@ -1,0 +1,168 @@
+---
+# Writes the image for pi_host to pi_device. Runs on the laptop; root only where needed.
+
+- name: Check the inputs
+  ansible.builtin.assert:
+    that:
+      - pi_host is defined
+      - pi_host in groups['all']
+      - pi_device is undefined or pi_device is match('^/dev/disk/by-id/[^/]+$')
+      - pi_device is undefined or pi_device is not search('-part[0-9]+$')
+      - hostvars[pi_host].pi_os | default('') == 'haos'
+    fail_msg: >-
+      Usage: -e pi_host=<inventory name> [-e pi_device=/dev/disk/by-id/<whole disk, not -partN>];
+      without pi_device the playbook lists the cards and disks and asks. The host needs
+      pi_os: haos and pi_model (4 or 5) in the inventory.
+    quiet: true
+
+- name: Pick the image for {{ pi_host }}
+  ansible.builtin.set_fact:
+    media_os: "{{ hostvars[pi_host].pi_os }}"
+    media_image: "{{ media_images.get(hostvars[pi_host].pi_os ~ '-' ~ (hostvars[pi_host].pi_model | default('unset')), {}) }}"
+
+- name: Check that an image exists for this Pi
+  ansible.builtin.assert:
+    that: media_image.url is defined
+    fail_msg: >-
+      No image for {{ pi_host }}: pi_os={{ media_os }}, pi_model={{ hostvars[pi_host].pi_model | default('unset') }}.
+      Images exist for {{ media_images.keys() | join(', ') }}. Set pi_model in the inventory.
+    quiet: true
+
+# --- Which disk (before the download, so the question comes right away) ---------
+
+- name: Find the card or disk
+  ansible.builtin.include_tasks: discover.yml
+
+# --- Download (as the user) -------------------------------------------------------
+
+- name: Create the image cache
+  ansible.builtin.file:
+    path: "{{ media_cache_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Download {{ media_image.url | basename }}
+  ansible.builtin.get_url:
+    url: "{{ media_image.url }}"
+    dest: "{{ media_cache_dir }}/{{ media_image.url | basename }}"
+    checksum: "{{ media_image.checksum }}"
+    mode: "0644"
+    timeout: 60
+
+# --- The target disk ------------------------------------------------------------
+
+- name: Inspect {{ pi_device }}
+  ansible.builtin.command:
+    argv: [lsblk, --json, --list, --bytes, -o, "PATH,NAME,TYPE,SIZE,MODEL,SERIAL,TRAN,MOUNTPOINTS", "{{ pi_device }}"]
+  register: media_lsblk
+  changed_when: false
+  check_mode: false
+
+- name: Check that the target is a removable disk nobody uses
+  ansible.builtin.assert:
+    that:
+      - _disk.type == 'disk'
+      - _disk.tran in ['usb', 'mmc'] or _disk.name is match('mmcblk')
+      - _disk.size | int > 0
+      - _devs[1:] | rejectattr('type', 'eq', 'part') | list | length == 0
+      - _mounts | reject('match', '/run/media/') | list | length == 0
+    fail_msg: >-
+      Refusing {{ pi_device }} ({{ _disk.path }}, {{ _disk.model | default('?', true) }},
+      transport {{ _disk.tran | default('none', true) }}, {{ (_disk.size | int / 1e9) | round(1) }} GB).
+      Only USB disks and SD cards with a card inserted are written, and only when none of their partitions
+      is in use (mounted outside /run/media, or held by LVM, RAID or LUKS).
+      Mounted: {{ _mounts | join(', ') or 'nothing' }}; holders: {{ _holders | join(', ') or 'none' }}.
+    quiet: true
+  vars:
+    _devs: "{{ (media_lsblk.stdout | from_json).blockdevices }}"
+    _holders: "{{ _devs[1:] | rejectattr('type', 'eq', 'part') | map(attribute='name') | list }}"
+    _disk: "{{ _devs[0] }}"
+    _mounts: "{{ _devs | map(attribute='mountpoints') | flatten | select('string') | list }}"
+
+- name: Confirm before overwriting
+  ansible.builtin.pause:
+    prompt: |
+
+      About to ERASE {{ pi_device }}
+        device: {{ _disk.path }}, {{ _info.kind | default('') }} {{ _name }} {{ _disk.serial | default('', true) }}
+        size:   {{ (_disk.size | int / 1e9) | round(1) }} GB, transport {{ _disk.tran | default('?', true) }}
+        now:    {{ _info.content | default('?', true) }}
+      and write {{ media_image.url | basename }} for {{ pi_host }} ({{ media_os }}).
+
+      Type the host name ({{ pi_host }}) to continue
+  vars:
+    _disk: "{{ (media_lsblk.stdout | from_json).blockdevices[0] }}"
+    _info: "{{ media_disks | selectattr('path', 'eq', _disk.path) | first | default({}) }}"
+    _name: "{{ _info.name | default(_disk.model) | default('?', true) }}"
+  register: media_answer
+  when: media_confirm | bool
+
+- name: Stop unless the host name was typed
+  ansible.builtin.assert:
+    that: media_answer.user_input | trim == pi_host
+    fail_msg: Not confirmed, nothing was written.
+    quiet: true
+  when: media_confirm | bool
+
+# --- Write (root) ---------------------------------------------------------------
+
+- name: Unmount desktop automounts
+  ansible.builtin.include_tasks: automounts.yml
+
+- name: Clear old partition tables and signatures
+  ansible.builtin.command:
+    argv: [wipefs, --all, --quiet, "{{ pi_device }}"]
+  become: true
+  changed_when: true
+
+- name: Write the image (takes minutes) - {{ media_image.url | basename }}
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      {{ _reader }} | dd of={{ pi_device | quote }} bs=4M iflag=fullblock oflag=direct conv=fsync status=none
+    executable: /bin/bash
+  vars:
+    _src: "{{ media_cache_dir }}/{{ media_image.url | basename }}"
+    _reader: "xz -dc {{ _src | quote }}"
+  become: true
+  changed_when: true
+
+- name: Re-read the partition table
+  ansible.builtin.include_tasks: reread.yml
+
+- name: Flush and unmount what the desktop mounted meanwhile
+  ansible.builtin.include_tasks: automounts.yml
+
+- name: Flush write caches
+  ansible.builtin.command: sync
+  become: true
+  changed_when: false
+
+# One multi-line string, not a list: the yaml callback prints it as a block, without
+# re-wrapping and quoting every line.
+- name: Next steps
+  ansible.builtin.debug:
+    msg: "{{ (_header + '\n\n' + _cable + '\n' + media_next_steps[media_os]) | trim }}"
+  vars:
+    _host: "{{ hostvars[pi_host] }}"
+    _address: "{{ _host.ansible_host | default('') }}"
+    _header: "{{ pi_device | basename }} is ready for {{ pi_host }}. Remove it and put it into the Pi."
+    _cable: |
+      1. Cable and power on
+         Plug in radio sticks (Zigbee) before powering on.
+         Address:  {{ _address or 'none planned (set ansible_host in the inventory)' }}
+         Give the Pi a fixed address for that: a DHCP reservation for its MAC on your router.
+    media_next_steps:
+      haos: |
+        2. Wait until the Pi answers (about 10 minutes)
+           http://{{ _address or '<address>' }} (port 80)
+
+        3. Set up
+           New instance: do NOT open the setup page. Run at once (it creates the owner,
+           backups and SSH):
+             ansible-playbook ansible_collections/nfvww/pi/playbooks/homeassistant.yml -l {{ pi_host }}
+           Rebuild: open the page, "Upload backup", select everything, enter the backup
+           encryption key, restore (do not refresh), then log in with the old account.
+
+        4. Afterwards
+           Keep the network on DHCP (the address comes from the reservation).

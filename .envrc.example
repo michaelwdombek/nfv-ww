@@ -1,0 +1,9 @@
+# Per-controller settings for this checkout. Copy to .envrc (git-ignored), adjust,
+# then load it: `direnv allow` or `source .envrc`.
+
+# SSH key whose public half is in common_authorized_keys (inventory/group_vars/all/main.yml).
+# (ansible.cfg sets IdentitiesOnly=yes, so agent keys without a file are not offered.)
+export ANSIBLE_PRIVATE_KEY_FILE="$HOME/.ssh/id_ed25519"
+
+# Vault password file (keep a copy in your password manager).
+export ANSIBLE_VAULT_PASSWORD_FILE="$HOME/.config/nfv-ww/vault_pass"

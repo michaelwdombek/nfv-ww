@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: "michaelwdombek (https://github.com/michaelwdombek)"
+  description: Write the Home Assistant OS image for a Raspberry Pi to an SD card or USB disk
+  license: GPL-3.0-or-later
+  min_ansible_version: "2.17"
+  platforms:
+    - name: GenericLinux
+      versions: [all]
+dependencies: []

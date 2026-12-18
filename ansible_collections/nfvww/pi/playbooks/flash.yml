@@ -1,0 +1,15 @@
+---
+# Write the image for one Raspberry Pi to a card or USB SSD attached to this laptop.
+#
+#   ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host=ha-01
+#     (lists the attached cards / SSDs with their content and asks; or name one with
+#      -e pi_device=/dev/disk/by-id/usb-<...>)
+#
+# The image follows from the host's pi_os / pi_model (inventory).
+# Refuses anything but a USB disk or SD card, and asks for the host name before writing.
+- name: Flash a Raspberry Pi image
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - role: nfvww.pi.media

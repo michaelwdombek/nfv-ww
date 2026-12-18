@@ -1,0 +1,13 @@
+---
+# Set up Home Assistant (OS) over its API, from the controller: owner (onboarding), core
+# configuration, analytics off, users, automatic backups, Terminal & SSH add-on, Zigbee (ZHA).
+#
+#   ansible-playbook ansible_collections/nfvww/pi/playbooks/homeassistant.yml [-l ha-01] [--check]
+#
+# A new instance: run this right after the first boot, before anyone opens the setup
+# page in a browser (onboarding works only once, and whoever finishes it owns the instance).
+- name: Home Assistant
+  hosts: homeassistant
+  gather_facts: false
+  roles:
+    - role: nfvww.pi.homeassistant

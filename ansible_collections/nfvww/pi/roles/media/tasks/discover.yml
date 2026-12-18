@@ -1,0 +1,76 @@
+---
+# Lists the USB disks and SD cards on the laptop with what is on them now. Without
+# pi_device, the user picks one of the usable ones by number.
+
+- name: List USB disks and SD cards
+  ansible.builtin.command:
+    argv: [lsblk, --json, --bytes, -o, "PATH,NAME,TYPE,SIZE,VENDOR,MODEL,SERIAL,TRAN,RM,ID-LINK,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS"]
+  register: media_lsblk_all
+  changed_when: false
+  check_mode: false
+
+- name: Describe them
+  ansible.builtin.set_fact:
+    media_disks: "{{ media_lsblk_all.stdout | from_json | nfvww.pi.media_disks(media_known_labels) }}"
+
+- name: Attached USB disks and SD cards
+  ansible.builtin.debug:
+    msg: >-
+      {{ media_disks | map('nfvww.pi.media_disk_line') | zip(media_disks | map(attribute='by_id'))
+         | map('join', '  ') | list or ['none'] }}
+  when: pi_device is defined
+
+- name: Pick the disk
+  when: pi_device is undefined
+  vars:
+    _usable: "{{ media_disks | selectattr('usable') | list }}"
+    _others: "{{ media_disks | rejectattr('usable') | map('nfvww.pi.media_disk_line') | list }}"
+  block:
+    - name: Check that a card or disk can be written
+      ansible.builtin.assert:
+        that: _usable | length > 0
+        fail_msg: >-
+          No USB disk or SD card to write for {{ pi_host }}. Insert the card or attach the SSD
+          and run again.{{ (' Found, but not usable: ' ~ (_others | join(' | '))) if _others else '' }}
+        quiet: true
+
+    - name: Check that the choice can be asked for
+      ansible.builtin.assert:
+        that: media_confirm | bool
+        fail_msg: >-
+          media_confirm=false needs -e pi_device=/dev/disk/by-id/... (never picked on its own).
+          Candidates: {{ _usable | map(attribute='by_id') | join(', ') }}
+        quiet: true
+
+    - name: Ask which disk
+      ansible.builtin.pause:
+        prompt: |
+
+          Disks that can be written for {{ pi_host }}:
+          {% for d in _usable %}
+            {{ loop.index }}) {{ d | nfvww.pi.media_disk_line }}
+               {{ d.by_id }}
+          {% endfor %}
+          {% if _others %}
+          Not usable:
+          {% for line in _others %}
+            -  {{ line }}
+          {% endfor %}
+          {% endif %}
+
+          Number of the disk{{ ' [1]' if _usable | length == 1 else '' }}
+      register: media_pick
+
+    - name: Check the answer
+      ansible.builtin.assert:
+        that: _n is match('^[0-9]+$') and 1 <= (_n | int) <= (_usable | length)
+        fail_msg: "'{{ media_pick.user_input | trim }}' is not one of 1..{{ _usable | length }}; nothing was written."
+        quiet: true
+      vars:
+        _n: "{{ media_pick.user_input | trim or ('1' if _usable | length == 1 else '') }}"
+
+    - name: Use the picked disk
+      ansible.builtin.set_fact:
+        pi_device: "{{ _usable[(_n | int) - 1].by_id }}"
+      vars:
+        _n: "{{ media_pick.user_input | trim or '1' }}"

@@ -1,0 +1,57 @@
+---
+# Runs on the controller against hosts in group homeassistant (Home Assistant OS), over the
+# Home Assistant API (egors.homeassistant). Secrets come from the inventory, which maps
+# them to the vault (inventory/group_vars/homeassistant).
+
+# Port 80: on Home Assistant OS 18.5 on a Pi 4, Home Assistant answers there, and 8123 only sends a
+# 307 to the same path on port 80 (the API modules do not follow redirects).
+homeassistant_url: "http://{{ ansible_host }}"
+
+# Owner (admin). Created once by onboarding; the role logs in as it on every run.
+homeassistant_owner_name: Owner
+homeassistant_owner_username: owner
+# homeassistant_owner_password: from the vault (required)
+
+# Core configuration. Latitude / longitude / elevation are left as they are when unset.
+homeassistant_location_name: "{{ inventory_hostname }}"
+homeassistant_latitude: null
+homeassistant_longitude: null
+homeassistant_elevation: null
+homeassistant_time_zone: Europe/Berlin
+homeassistant_country: DE
+homeassistant_currency: EUR
+homeassistant_language: en
+homeassistant_unit_system: metric
+homeassistant_internal_url: "{{ homeassistant_url }}"
+
+# Analytics: nothing is sent to Home Assistant.
+homeassistant_analytics:
+  base: false
+  usage: false
+  statistics: false
+  diagnostics: false
+  snapshots: false
+
+# Users without admin rights, for daily use and the app. Passwords from the vault:
+#   - {username: jane, name: Jane, password: "{{ vault_homeassistant_jane_password }}"}
+# A password is set only when the user is created (change it in Home Assistant afterwards).
+homeassistant_users: []
+
+# Automatic backups. Default: only on the Pi itself; add an off-Pi agent for real safety. Home Assistant OS calls
+# its local storage hassio.local; backup.local exists only without a Supervisor (container).
+homeassistant_backup_agent_ids: [hassio.local]
+# homeassistant_backup_password: from the vault (required): encryption key of the backups
+homeassistant_backup_time: "04:30"
+homeassistant_backup_retention_copies: 7
+
+# Zigbee (ZHA): the radio's /dev/serial/by-id/... path (Settings > System > Hardware > All
+# hardware). null: no ZHA. Set up only while Home Assistant has no ZHA entry: it forms a new
+# network (devices are paired in Home Assistant afterwards). Later changes to the path are
+# not applied: reconfigure ZHA in Home Assistant instead.
+homeassistant_zha_device: null
+
+# Terminal & SSH add-on: SSH into the Home Assistant container with common_authorized_keys
+# (key login only). Port 22 on the Pi; HAOS host SSH (developer access) is 22222.
+homeassistant_ssh_addon: true
+homeassistant_ssh_port: 22
+homeassistant_ssh_authorized_keys: "{{ common_authorized_keys | default([]) }}"

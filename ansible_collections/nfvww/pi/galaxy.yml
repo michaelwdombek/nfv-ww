@@ -1,0 +1,20 @@
+---
+namespace: nfvww
+name: pi
+version: 1.0.0
+readme: README.md
+authors:
+  - "michaelwdombek (https://github.com/michaelwdombek)"
+description: >-
+  Home Assistant OS on a Raspberry Pi: write the image to an SD card or USB SSD, then set up
+  the new instance over its API (owner, core configuration, users, backups, SSH add-on, Zigbee).
+license:
+  - GPL-3.0-or-later
+tags:
+  - raspberrypi
+  - homeassistant
+  - infrastructure
+dependencies: {}
+repository: ""
+build_ignore:
+  - "*.tar.gz"

@@ -1,0 +1,22 @@
+# Secrets - never commit, not even encrypted (this repository may be public)
+vault.yml
+inventory/**/vault.yml
+*.env
+.vault*
+vault_pass*
+.envrc
+
+# Ansible runtime
+*.retry
+.ansible/
+# Collections from requirements.yml: ansible-galaxy installs them here (collections_path
+# starts with ./). Only our own namespace is in the repo.
+ansible_collections/*
+!ansible_collections/nfvww/
+
+# Python bytecode
+__pycache__/
+*.py[co]
+
+# Claude worktrees
+.claude/

@@ -1,0 +1,8 @@
+---
+# ansible-galaxy collection install -r requirements.yml
+collections:
+  # nfvww.pi.homeassistant. Pinned to a reviewed commit (tag 0.1.0):
+  # review each upgrade before changing it.
+  - name: https://github.com/Egor-S/homeassistant-ansible.git
+    type: git
+    version: b50ed5d937251ae480f3f96bf9f8f35ba1636c6f

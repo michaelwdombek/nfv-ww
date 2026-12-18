@@ -1,0 +1,145 @@
+---
+# Runs on the controller over the Home Assistant API.
+- name: Home Assistant over its API
+  delegate_to: localhost
+  become: false
+  block:
+    - name: Check the vaulted settings
+      ansible.builtin.assert:
+        that:
+          - homeassistant_owner_password | default('') | length >= 16
+          - homeassistant_backup_password | default('') | length >= 16
+        fail_msg: >-
+          homeassistant_owner_password and homeassistant_backup_password come from the vault
+          (inventory/group_vars/homeassistant/vault.yml), at least 16 characters each.
+        quiet: true
+
+    # The add-on allows key login only: without a key nobody could log in, and it would not start.
+    - name: Check the SSH keys for the Terminal & SSH add-on
+      ansible.builtin.assert:
+        that: homeassistant_ssh_authorized_keys | length > 0
+        fail_msg: >-
+          homeassistant_ssh_authorized_keys is empty. Set common_authorized_keys in the inventory
+          (inventory/group_vars/all/main.yml), or homeassistant_ssh_addon: false.
+        quiet: true
+      when: homeassistant_ssh_addon | bool
+
+    - name: Onboarding and login
+      block:
+        # Creates the owner on a new instance (whoever completes this first owns Home Assistant,
+        # so run it right after the first boot). Skips steps that are done.
+        - name: Onboarding (owner {{ homeassistant_owner_username }})
+          egors.homeassistant.onboarding:
+            url: "{{ homeassistant_url }}"
+            name: "{{ homeassistant_owner_name }}"
+            username: "{{ homeassistant_owner_username }}"
+            password: "{{ homeassistant_owner_password }}"
+            language: "{{ homeassistant_language }}"
+          register: _homeassistant_onboarding
+
+        # Check mode with onboarding pending: the owner may not exist yet, so there is nothing to
+        # log in as and nothing more to compare.
+        - name: Stop the check, onboarding is pending
+          ansible.builtin.meta: end_host
+          when: ansible_check_mode and _homeassistant_onboarding.changed
+
+        # Not affected by check mode: it always creates a token.
+        - name: Log in as the owner (token valid one day)
+          egors.homeassistant.login:
+            url: "{{ homeassistant_url }}"
+            username: "{{ homeassistant_owner_username }}"
+            password: "{{ homeassistant_owner_password }}"
+          register: _homeassistant_login
+          no_log: true  # the result holds the token
+
+      # A failed login means the owner existed before this run (onboarding creates it and then
+      # logs in fine), so someone else finished the setup page, or the vaulted password is not
+      # the owner's. Stop before anything is changed. The module messages hold no secrets.
+      rescue:
+        - name: Stop, Home Assistant was onboarded by someone else
+          ansible.builtin.fail:
+            msg: >-
+              {% if _homeassistant_failure is match('Login as \\S+ failed') %}Home Assistant at
+              {{ homeassistant_url }} was onboarded before this run, and logging in as
+              {{ homeassistant_owner_username }} with homeassistant_owner_password failed
+              ({{ _homeassistant_failure }}). Most likely someone completed the setup page. The role
+              changed nothing. Either set homeassistant_owner_username and the vaulted password to
+              that owner, or reinstall Home Assistant OS and run this playbook before anyone opens
+              the setup page.{% else %}{{ ansible_failed_task.name }} failed: {{ _homeassistant_failure }}{% endif %}
+          vars:
+            _homeassistant_failure: "{{ ansible_failed_result.msg | default('no message') }}"
+
+    - name: Configure
+      module_defaults:
+        group/egors.homeassistant.all:
+          url: "{{ homeassistant_url }}"
+          token: "{{ _homeassistant_login.token }}"
+      block:
+        - name: Core configuration
+          egors.homeassistant.core_config:
+            location_name: "{{ homeassistant_location_name }}"
+            latitude: "{{ homeassistant_latitude if homeassistant_latitude is not none else omit }}"
+            longitude: "{{ homeassistant_longitude if homeassistant_longitude is not none else omit }}"
+            elevation: "{{ homeassistant_elevation if homeassistant_elevation is not none else omit }}"
+            time_zone: "{{ homeassistant_time_zone }}"
+            country: "{{ homeassistant_country }}"
+            currency: "{{ homeassistant_currency }}"
+            language: "{{ homeassistant_language }}"
+            unit_system: "{{ homeassistant_unit_system }}"
+            internal_url: "{{ homeassistant_internal_url }}"
+
+        - name: Analytics
+          egors.homeassistant.analytics:
+            base: "{{ homeassistant_analytics.base }}"
+            usage: "{{ homeassistant_analytics.usage }}"
+            statistics: "{{ homeassistant_analytics.statistics }}"
+            diagnostics: "{{ homeassistant_analytics.diagnostics }}"
+            snapshots: "{{ homeassistant_analytics.snapshots }}"
+
+        - name: Users ({{ homeassistant_users | map(attribute='username') | join(', ') or 'none' }})
+          egors.homeassistant.user:
+            username: "{{ item.username }}"
+            name: "{{ item.name | default(omit) }}"
+            password: "{{ item.password }}"
+            admin: false
+            local_only: "{{ item.local_only | default(omit) }}"
+          loop: "{{ homeassistant_users }}"
+          loop_control:
+            label: "{{ item.username }}"
+
+        - name: Automatic backups
+          egors.homeassistant.backup_config:
+            agent_ids: "{{ homeassistant_backup_agent_ids }}"
+            password: "{{ homeassistant_backup_password }}"
+            include_database: true
+            schedule_recurrence: daily
+            schedule_time: "{{ homeassistant_backup_time }}"
+            retention_copies: "{{ homeassistant_backup_retention_copies }}"
+            automatic_backups_configured: true
+
+        # Set up only while there is no ZHA entry, whatever its title: setting it up forms a
+        # new network, which would drop every paired device. An ignored USB discovery is an
+        # entry too (source ignore), and does not count.
+        - name: Zigbee (ZHA) entries
+          egors.homeassistant.config_entry_info:
+            domain: zha
+          register: _homeassistant_zha
+          when: homeassistant_zha_device is not none
+
+        - name: Zigbee (ZHA)
+          ansible.builtin.include_tasks: zha.yml
+          when:
+            - homeassistant_zha_device is not none
+            - _homeassistant_zha.entries | rejectattr('source', 'eq', 'ignore') | list | length == 0
+
+    - name: Terminal & SSH add-on with the authorized keys, port {{ homeassistant_ssh_port }}
+      nfvww.pi.ha_addon:
+        url: "{{ homeassistant_url }}"
+        token: "{{ _homeassistant_login.token }}"
+        slug: core_ssh
+        options:
+          authorized_keys: "{{ homeassistant_ssh_authorized_keys }}"
+          password: ""
+        network: "{{ {'22/tcp': homeassistant_ssh_port | int} }}"
+        boot: auto
+      when: homeassistant_ssh_addon

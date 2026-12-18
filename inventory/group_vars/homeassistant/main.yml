@@ -1,0 +1,11 @@
+---
+# Image for nfvww.pi flash.yml: Home Assistant OS for a Raspberry Pi 4 (or 5).
+pi_os: haos
+pi_model: 4
+
+# nfvww.pi.homeassistant (playbooks/homeassistant.yml). Secrets in vault.yml (here, git-ignored;
+# template: vault.yml.example).
+homeassistant_owner_password: "{{ vault_homeassistant_owner_password }}"
+# Encryption key of the automatic backups. Keep it in a password manager too: without it no
+# encrypted backup can be restored.
+homeassistant_backup_password: "{{ vault_homeassistant_backup_password }}"
