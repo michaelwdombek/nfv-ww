@@ -20,3 +20,7 @@ __pycache__/
 
 # Claude worktrees
 .claude/
+
+# Real hosts of this controller (names, addresses, location): never in the public repo
+inventory.local/
+.venv/

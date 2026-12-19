@@ -28,6 +28,10 @@ homeassistant_language: en
 homeassistant_unit_system: metric
 homeassistant_internal_url: "{{ homeassistant_url }}"
 
+# Areas (rooms), by name. null: keep the default ones of Home Assistant (Living Room, Kitchen,
+# Bedroom). A list: on a new instance exactly these; later runs only add missing ones.
+homeassistant_areas: null
+
 # Analytics: nothing is sent to Home Assistant.
 homeassistant_analytics:
   base: false

@@ -8,7 +8,7 @@ backups, Terminal & SSH add-on, Zigbee). Details: [the collection README](ansibl
 
 - Raspberry Pi 4 or 5, SD card, USB SSD or (Pi 5) NVMe SSD, optionally a Zigbee radio.
 - A Linux controller/laptop with Python, ansible-core 2.20 or later, `xz`, `lsblk`, `wipefs`,
-  `partprobe` and sudo (for writing the card).
+  `partprobe` and sudo or su (for writing the card).
 
 ## Quickstart
 

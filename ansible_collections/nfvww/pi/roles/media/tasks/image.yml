@@ -58,10 +58,10 @@
 - name: Re-read the partition table
   ansible.builtin.include_tasks: reread.yml
 
-# Boards without HAT+ (e.g. Argon NEO 5): Linux only sees the NVMe with the PCIe connector on.
-- name: PCIe settings in config.txt
-  ansible.builtin.include_tasks: config_txt.yml
-  when: media_boot == 'nvme' and (media_pcie_probe or media_pcie_gen3)
+# Static address; PCIe connector for boards without HAT+ (e.g. Argon NEO 5).
+- name: Settings on the boot partition
+  ansible.builtin.include_tasks: boot_partition.yml
+  when: media_network | length > 0 or (media_boot == 'nvme' and (media_pcie_probe or media_pcie_gen3))
 
 - name: Flush and unmount what the desktop mounted meanwhile
   ansible.builtin.include_tasks: automounts.yml
@@ -84,7 +84,13 @@
       1. Cable and power on
          Plug in radio sticks (Zigbee) before powering on.
          Address:  {{ _address or 'none planned (set ansible_host in the inventory)' }}
-         Give the Pi a fixed address for that: a DHCP reservation for its MAC on your router.
+         {{ _static if media_network | length > 0 else _dhcp }}
+    _static: >-
+      Static, already on the disk (gateway {{ media_network.gateway | default('') }}). Use the wired port. If the Pi
+      does not answer there after 20 minutes, power it off and on once.
+    _after_static: "Change the static address in Home Assistant: Settings > System > Network."
+    _after_dhcp: "Keep the network on DHCP (the address comes from the reservation)."
+    _dhcp: "Give the Pi a fixed address for that: a DHCP reservation for its MAC on your router."
     _nvme: |
       0. Pi 5 bootloader (once per Pi)
          The Pi boots from NVMe only with a bootloader that looks for it{{ ' and probes PCIe (pi_pcie_probe)' if media_pcie_probe else '' }}.
@@ -105,4 +111,4 @@
            encryption key, restore (do not refresh), then log in with the old account.
 
         4. Afterwards
-           Keep the network on DHCP (the address comes from the reservation).
+           {{ _after_static if media_network | length > 0 else _after_dhcp }}
