@@ -148,10 +148,18 @@ still logs in, and that creates a token (valid one day) in Home Assistant.
    forms the network in a progress step, which `egors.homeassistant.config_entry` stops on.
    Afterwards Home Assistant still lists the radio under Discovered (ZHA keeps it, for
    moving to a new radio). Click **Ignore** there: accepting it reconfigures the network.
+9. Or Zigbee2MQTT on `homeassistant_zigbee2mqtt_port` (`tcp://<address>:<port>` for a network
+   radio, or a `/dev/serial/by-id/...` path; unset: no Zigbee2MQTT; not together with ZHA):
+   Mosquitto add-on, MQTT integration, Zigbee2MQTT add-on, then its Zigbee network
+   (`homeassistant_zigbee2mqtt_channel`, `_network_key`, `_pan_id`, `_ext_pan_id`). The network is
+   set on the first start only, with `nfvww.pi.zigbee2mqtt_onboarding`; later changes are not
+   applied, because they would drop every paired device. Joining stays off: allow it in the
+   Zigbee2MQTT page while pairing. Tested on a Pi 4 with a network radio (`zstack`).
 
 Secrets (`inventory/group_vars/homeassistant/vault.yml`, git-ignored, at least 16 characters
 each; template: `vault.yml.example` next to it): `vault_homeassistant_owner_password`,
-`vault_homeassistant_backup_password` and one per user in `homeassistant_users`
+`vault_homeassistant_backup_password`, for Zigbee2MQTT `vault_homeassistant_zigbee2mqtt_network_key`
+(32 hexadecimal digits: `openssl rand -hex 16`) and one per user in `homeassistant_users`
 (`vault_homeassistant_<username>_password`, mapped in the host vars). Keep the backup key in a
 password manager too: without it no encrypted backup can be restored.
 

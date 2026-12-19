@@ -31,6 +31,11 @@ options:
     description: Timeout in seconds for one request; install and start may take minutes.
     type: int
     default: 600
+  repository:
+    description:
+      - URL of the add-on repository that holds O(slug), added to the add-on store when it is missing.
+      - Not needed for the add-ons of Home Assistant itself (C(core_...)).
+    type: str
   slug:
     description: Add-on slug, for example V(core_ssh) (Terminal & SSH).
     type: str
@@ -79,7 +84,7 @@ addon:
   returned: always
   type: dict
 changed_parts:
-  description: What was changed (install, options, network, boot, start).
+  description: What was changed (repository, install, options, network, boot, start).
   returned: always
   type: list
   elements: str
@@ -110,6 +115,7 @@ def summary(info):
 def main():
     module = HomeAssistantModule(
         dict(
+            repository=dict(type="str"),
             slug=dict(type="str", required=True),
             state=dict(type="str", choices=["started", "present"], default="started"),
             options=dict(type="dict", default={}),
@@ -124,6 +130,19 @@ def main():
     sv = Supervisor(module)
     slug = p["slug"]
     changed = []
+
+    if p["repository"]:
+        def key(source):
+            return (source or "").lower().rstrip("/")
+
+        repositories = sv.api("/store/repositories")
+        if key(p["repository"]) not in [key(r.get("source")) for r in repositories]:
+            changed.append("repository")
+            if module.check_mode:
+                # The store does not know the add-on yet, so there is nothing more to compare.
+                module.exit_json(changed=True, changed_parts=changed + ["install"],
+                                 addon=dict(slug=slug, state="not installed"))
+            sv.api("/store/repositories", method="post", data=dict(repository=p["repository"]))
 
     store = sv.api("/store/addons/%s" % slug)
     if not store.get("installed"):

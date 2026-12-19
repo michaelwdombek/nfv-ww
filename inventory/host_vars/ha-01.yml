@@ -16,6 +16,9 @@ pi_boot: nvme             # needs the bootloader card first: flash.yml -e media_
 
 # Zigbee radio: its /dev/serial/by-id/... path (Settings > System > Hardware > All hardware).
 # homeassistant_zha_device: /dev/serial/by-id/usb-<vendor>_<model>_<serial>-if00-port0
+# Or Zigbee2MQTT instead of ZHA (network key in the vault):
+# homeassistant_zigbee2mqtt_port: tcp://192.0.2.20:6638
+# homeassistant_zigbee2mqtt_channel: 25
 
 # Users without admin rights. Password from the vault.
 # homeassistant_users:
