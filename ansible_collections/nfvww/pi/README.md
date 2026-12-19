@@ -41,11 +41,28 @@ ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K \
 5. `wipefs`, then writes the image with `dd`. Home Assistant OS needs no first-boot files.
    With `pi_boot: nvme` and `pi_pcie_probe` (or `pi_pcie_gen3`), it adds `dtparam=pciex1`
    (and `dtparam=pciex1_gen=3`) to `config.txt` on `hassos-boot`, in a marked `[all]` block.
+   With `pi_network` it adds a static address, see below.
 
 At the end it prints the next steps.
 
 New Home Assistant OS release: change URL and checksum in `roles/media/defaults/main.yml`
 (the checksum is the digest of the GitHub release asset).
+
+### Static address
+
+Default is DHCP (use a reservation). For a static IPv4 address on the wired port, in the host vars:
+
+```yaml
+ansible_host: 192.0.2.10
+pi_network:
+  address: 192.0.2.10/24
+  gateway: 192.0.2.1
+  dns: [192.0.2.1]       # optional, default: the gateway
+```
+
+`flash.yml` writes it as a NetworkManager profile to `CONFIG/network/` on `hassos-boot`; Home
+Assistant OS imports it on the first boot and deletes `CONFIG`. It only takes effect when
+flashing; later changes: Settings > System > Network. **Not tested on hardware yet.**
 
 ## Raspberry Pi 5 with NVMe
 
@@ -112,6 +129,8 @@ still logs in, and that creates a token (valid one day) in Home Assistant.
 
 1. Onboarding: creates the owner (`homeassistant_owner_username`, password from the vault).
 2. Logs in as the owner; the token lasts one day and is never written anywhere.
+   Then areas (`homeassistant_areas`, a list of names; unset: the default rooms stay). On a new
+   instance the default rooms are replaced by the list; later runs only add missing ones.
 3. Core configuration: name (`homeassistant_location_name`, default: the inventory name),
    location (`homeassistant_latitude` / `_longitude`, left alone when unset), time zone,
    country, currency, units, internal URL.

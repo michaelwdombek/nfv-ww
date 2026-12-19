@@ -27,6 +27,7 @@
     media_boot: "{{ _host.pi_boot | default('sd') }}"
     media_pcie_probe: "{{ _host.pi_pcie_probe | default(false) | bool }}"
     media_pcie_gen3: "{{ _host.pi_pcie_gen3 | default(false) | bool }}"
+    media_network: "{{ _host.pi_network | default({}, true) }}"
   vars:
     _host: "{{ hostvars[pi_host] }}"
 
@@ -39,6 +40,24 @@
       {{ pi_host }}: pi_boot={{ media_boot }}, pi_model={{ media_model }}. NVMe boot (pi_boot: nvme)
       is for a Raspberry Pi 5 only, and media_target=bootloader needs pi_boot: nvme.
     quiet: true
+
+# A typo here would only show once the Pi does not answer.
+- name: Check the static address
+  ansible.builtin.assert:
+    that:
+      - media_network.address | default('') is match('^' ~ _ip ~ '/([1-9]|[12][0-9]|3[0-2])$')
+      - media_network.gateway | default('') is match('^' ~ _ip ~ '$')
+      - media_network.dns | default([]) is not string
+      - media_network.dns | default([]) | reject('match', '^' ~ _ip ~ '$') | list | length == 0
+      - hostvars[pi_host].ansible_host | default('') == media_network.address | default('') | split('/') | first
+    fail_msg: >-
+      {{ pi_host }}: pi_network needs address (with prefix length, e.g. 192.0.2.10/24) and gateway,
+      optionally dns (a list), all IPv4; ansible_host must be the same address without the prefix.
+    quiet: true
+  vars:
+    _octet: "(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])"
+    _ip: "{{ _octet }}([.]{{ _octet }}){3}"
+  when: media_network | length > 0
 
 - name: Write the {{ media_target }}
   ansible.builtin.include_tasks: "{{ media_target }}.yml"

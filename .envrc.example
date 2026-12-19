@@ -7,3 +7,8 @@ export ANSIBLE_PRIVATE_KEY_FILE="$HOME/.ssh/id_ed25519"
 
 # Vault password file (keep a copy in your password manager).
 export ANSIBLE_VAULT_PASSWORD_FILE="$HOME/.config/nfv-ww/vault_pass"
+
+# Workstation without sudo: become root with su (-K then asks for the root password).
+# "-" = login shell, so that root's PATH has /usr/sbin (wipefs, partprobe).
+# export ANSIBLE_BECOME_METHOD=su
+# export ANSIBLE_BECOME_FLAGS="-"

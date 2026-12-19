@@ -98,6 +98,11 @@
           url: "{{ homeassistant_url }}"
           token: "{{ _homeassistant_login.token }}"
       block:
+        # First, because default rooms are only removed in the run that does the onboarding.
+        - name: Areas
+          ansible.builtin.include_tasks: areas.yml
+          when: homeassistant_areas is not none
+
         - name: Core configuration
           egors.homeassistant.core_config:
             location_name: "{{ homeassistant_location_name }}"

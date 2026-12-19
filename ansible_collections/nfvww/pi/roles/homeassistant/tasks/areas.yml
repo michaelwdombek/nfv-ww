@@ -1,0 +1,21 @@
+---
+# Areas (rooms). Onboarding creates default ones (Living Room, Kitchen, Bedroom, translated). In
+# the run that did the onboarding, every area not in homeassistant_areas is removed. Later runs only
+# add missing ones, so rooms created in Home Assistant stay.
+- name: Areas ({{ homeassistant_areas | join(', ') or 'none' }})
+  egors.homeassistant.area:
+    name: "{{ item }}"
+  loop: "{{ homeassistant_areas }}"
+
+- name: List the areas
+  egors.homeassistant.area_info:
+  register: _homeassistant_area_list
+  when: _homeassistant_onboarding.changed  # noqa: no-handler
+
+- name: Remove the default areas
+  egors.homeassistant.area:
+    area_id: "{{ item.area_id }}"
+    state: absent
+  loop: "{{ _homeassistant_area_list.areas | default([]) | rejectattr('name', 'in', homeassistant_areas) | list }}"
+  loop_control:
+    label: "{{ item.name }}"

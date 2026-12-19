@@ -1,0 +1,16 @@
+[connection]
+id=nfvww-static
+uuid={{ ('nfvww.pi network ' ~ pi_host) | to_uuid }}
+type=802-3-ethernet
+autoconnect-priority=100
+llmnr=2
+mdns=2
+
+[ipv4]
+method=manual
+address={{ media_network.address }};{{ media_network.gateway }}
+dns={{ media_network.dns | default([media_network.gateway], true) | join(';') }};
+
+[ipv6]
+addr-gen-mode=stable-privacy
+method=auto
