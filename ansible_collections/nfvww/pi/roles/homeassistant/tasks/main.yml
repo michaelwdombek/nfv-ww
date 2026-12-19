@@ -24,6 +24,19 @@
         quiet: true
       when: homeassistant_ssh_addon | bool
 
+    # One radio cannot serve two programs.
+    - name: Check the Zigbee settings
+      ansible.builtin.assert:
+        that:
+          - homeassistant_zha_device is none
+          - homeassistant_zigbee2mqtt_network_key | default('', true) is match('^[0-9a-fA-F]{32}$')
+        fail_msg: >-
+          Zigbee2MQTT (homeassistant_zigbee2mqtt_port) needs homeassistant_zigbee2mqtt_network_key
+          from the vault, 32 hexadecimal digits (openssl rand -hex 16), and homeassistant_zha_device
+          unset: use either ZHA or Zigbee2MQTT.
+        quiet: true
+      when: homeassistant_zigbee2mqtt_port is not none
+
     # A new Home Assistant OS first shows a landing page while it downloads Home Assistant Core;
     # that page answers HTTP too, but not with this JSON. Not /api/onboarding: once onboarding is done
     # and Home Assistant has restarted, that is a 404. /auth/providers answers 200 with the providers,
@@ -166,6 +179,10 @@
           when:
             - homeassistant_zha_device is not none
             - _homeassistant_zha.entries | rejectattr('source', 'eq', 'ignore') | list | length == 0
+
+        - name: Zigbee (Zigbee2MQTT)
+          ansible.builtin.include_tasks: zigbee2mqtt.yml
+          when: homeassistant_zigbee2mqtt_port is not none
 
     - name: Terminal & SSH add-on with the authorized keys, port {{ homeassistant_ssh_port }}
       nfvww.pi.ha_addon:

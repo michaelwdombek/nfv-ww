@@ -9,3 +9,5 @@ homeassistant_owner_password: "{{ vault_homeassistant_owner_password }}"
 # Encryption key of the automatic backups. Keep it in a password manager too: without it no
 # encrypted backup can be restored.
 homeassistant_backup_password: "{{ vault_homeassistant_backup_password }}"
+# Zigbee network key (only used with homeassistant_zigbee2mqtt_port).
+homeassistant_zigbee2mqtt_network_key: "{{ vault_homeassistant_zigbee2mqtt_network_key }}"

@@ -1,0 +1,62 @@
+---
+# Included by main.yml when homeassistant_zigbee2mqtt_port is set: the MQTT broker, the MQTT
+# integration of Home Assistant, then Zigbee2MQTT. Joining stays off (the default of Zigbee2MQTT).
+# The add-ons are retried: on a poor internet connection the image download fails now and then.
+- name: Mosquitto add-on (MQTT broker)
+  nfvww.pi.ha_addon:
+    url: "{{ homeassistant_url }}"
+    token: "{{ _homeassistant_login.token }}"
+    slug: core_mosquitto
+    boot: auto
+  register: _homeassistant_mosquitto
+  until: _homeassistant_mosquitto is succeeded
+  retries: 5
+  delay: 15
+
+# Any MQTT entry counts, whatever its title. An ignored discovery is an entry too, but not a connection.
+- name: MQTT entries
+  egors.homeassistant.config_entry_info:
+    domain: mqtt
+  register: _homeassistant_mqtt
+
+# Home Assistant takes the login from the add-on. Retried: the broker announces itself to Home
+# Assistant only some seconds after its start.
+- name: MQTT integration
+  egors.homeassistant.config_entry:
+    domain: mqtt
+    title: Mosquitto broker
+    steps:
+      - next_step_id: addon
+  register: _homeassistant_mqtt_entry
+  until: _homeassistant_mqtt_entry is succeeded
+  retries: 12
+  delay: 5
+  when: _homeassistant_mqtt.entries | rejectattr('source', 'eq', 'ignore') | list | length == 0
+
+# mqtt is not set: the add-on then gets the broker and its login from the Supervisor.
+- name: Zigbee2MQTT add-on on {{ homeassistant_zigbee2mqtt_port }}
+  nfvww.pi.ha_addon:
+    url: "{{ homeassistant_url }}"
+    token: "{{ _homeassistant_login.token }}"
+    repository: "{{ homeassistant_zigbee2mqtt_repository }}"
+    slug: "{{ homeassistant_zigbee2mqtt_slug }}"
+    options:
+      serial:
+        port: "{{ homeassistant_zigbee2mqtt_port }}"
+        adapter: "{{ homeassistant_zigbee2mqtt_adapter }}"
+      watchdog: default  # restarts Zigbee2MQTT when it loses the adapter
+    boot: auto
+  register: _homeassistant_zigbee2mqtt
+  until: _homeassistant_zigbee2mqtt is succeeded
+  retries: 5
+  delay: 15
+
+- name: Zigbee network of Zigbee2MQTT, channel {{ homeassistant_zigbee2mqtt_channel }}
+  nfvww.pi.zigbee2mqtt_onboarding:
+    url: "{{ homeassistant_url }}"
+    token: "{{ _homeassistant_login.token }}"
+    slug: "{{ homeassistant_zigbee2mqtt_slug }}"
+    channel: "{{ homeassistant_zigbee2mqtt_channel }}"
+    network_key: "{{ homeassistant_zigbee2mqtt_network_key }}"
+    pan_id: "{{ homeassistant_zigbee2mqtt_pan_id if homeassistant_zigbee2mqtt_pan_id is not none else omit }}"
+    ext_pan_id: "{{ homeassistant_zigbee2mqtt_ext_pan_id if homeassistant_zigbee2mqtt_ext_pan_id is not none else omit }}"

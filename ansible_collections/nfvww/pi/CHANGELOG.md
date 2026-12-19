@@ -17,3 +17,6 @@ Initial release, taken from an internal collection (roles `homeassistant` and `m
   (ZHA) on `homeassistant_zha_device`. Stops with a clear message, before changing anything,
   when the owner was created by someone else. Waits until Home Assistant answers
   (`homeassistant_wait_timeout`) before onboarding.
+- Zigbee2MQTT instead of ZHA (`homeassistant_zigbee2mqtt_port`): Mosquitto and Zigbee2MQTT
+  add-ons, MQTT integration, and the Zigbee network on the first start (module
+  `zigbee2mqtt_onboarding`). `ha_addon` can add an add-on repository (`repository`).

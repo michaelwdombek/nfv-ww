@@ -3,5 +3,7 @@
 # At least 16 characters each.
 vault_homeassistant_owner_password: ""
 vault_homeassistant_backup_password: ""
+# Zigbee2MQTT only: openssl rand -hex 16
+# vault_homeassistant_zigbee2mqtt_network_key: ""
 # One per user in homeassistant_users (host_vars):
 # vault_homeassistant_<username>_password: ""
