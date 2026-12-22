@@ -5,6 +5,16 @@ pi_boot: nvme             # needs the bootloader card first: flash.yml -e media_
 # pi_pcie_probe: true     # NVMe boards without HAT+, e.g. Argon NEO 5 M.2 NVMe
 # pi_pcie_gen3: false     # PCIe Gen 3: faster, not certified by Raspberry Pi
 
+# Wi-Fi instead of a cable (password from the vault). See the collection README, Wi-Fi:
+# ansible_host: 192.0.2.10
+# pi_network:
+#   address: 192.0.2.10/24   # leave out address and gateway for DHCP
+#   gateway: 192.0.2.1
+#   wifi:
+#     ssid: MyNetwork
+#     psk: "{{ vault_pi_wifi_psk }}"
+#     security: wpa2         # or wpa3 (WPA3 only)
+
 # nfvww.pi.homeassistant. All optional; see roles/homeassistant/defaults/main.yml.
 
 # Name shown in Home Assistant (default: the inventory name, ha-01).

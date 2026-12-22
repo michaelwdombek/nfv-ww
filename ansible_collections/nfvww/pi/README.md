@@ -41,7 +41,7 @@ ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K \
 5. `wipefs`, then writes the image with `dd`. Home Assistant OS needs no first-boot files.
    With `pi_boot: nvme` and `pi_pcie_probe` (or `pi_pcie_gen3`), it adds `dtparam=pciex1`
    (and `dtparam=pciex1_gen=3`) to `config.txt` on `hassos-boot`, in a marked `[all]` block.
-   With `pi_network` it adds a static address, see below.
+   With `pi_network` it adds a static address and/or Wi-Fi, see below.
 
 At the end it prints the next steps.
 
@@ -63,6 +63,31 @@ pi_network:
 `flash.yml` writes it as a NetworkManager profile to `CONFIG/network/` on `hassos-boot`; Home
 Assistant OS imports it on the first boot and deletes `CONFIG`. It only takes effect when
 flashing; later changes: Settings > System > Network. **Not tested on hardware yet.**
+
+### Wi-Fi
+
+A Pi without a cable: `pi_network.wifi`, with or without a static address (without
+`address`/`gateway`: DHCP, so use a reservation). The password comes from the vault.
+
+```yaml
+ansible_host: 192.0.2.10
+pi_network:
+  address: 192.0.2.10/24     # optional; leave out address, gateway and dns for DHCP
+  gateway: 192.0.2.1
+  wifi:
+    ssid: MyNetwork
+    psk: "{{ vault_pi_wifi_psk }}"
+    security: wpa2           # wpa2 (default): WPA2, or WPA2/WPA3 mixed; wpa3: WPA3 only
+    # hidden: true           # SSID not broadcast
+```
+
+Only the Wi-Fi profile is written; the wired port keeps the Home Assistant OS default (DHCP).
+The SSID and password are checked before anything is written (1-32 characters; 8-63
+printable ASCII characters or 64 hexadecimal digits; no control characters, no leading or
+trailing spaces) and are never printed. Until the first boot the password is on `hassos-boot` in
+plain text, so do not leave the disk lying around. If the Pi never shows up, the SSID or
+password is probably wrong: plug in a cable (DHCP) and fix it in Settings > System > Network.
+**Not tested on hardware yet.**
 
 ## Raspberry Pi 5 with NVMe
 

@@ -7,3 +7,5 @@ vault_homeassistant_backup_password: ""
 # vault_homeassistant_zigbee2mqtt_network_key: ""
 # One per user in homeassistant_users (host_vars):
 # vault_homeassistant_<username>_password: ""
+# Wi-Fi password (pi_network.wifi.psk in host_vars):
+# vault_pi_wifi_psk: ""
