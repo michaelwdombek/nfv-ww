@@ -24,7 +24,8 @@ cp inventory/group_vars/homeassistant/vault.yml.example inventory/group_vars/hom
 # fill in the passwords, then:
 ansible-vault encrypt inventory/group_vars/homeassistant/vault.yml
 
-# Pi 5 from NVMe: first the bootloader card (see the collection README), then the NVMe in a USB enclosure:
+# Pi 5 from NVMe: the NVMe in a USB enclosure. Only if the Pi does not boot from it: the bootloader
+# card (see the collection README):
 #   ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host=ha-01 -e media_target=bootloader
 # 1. Write the card or SSD (asks which disk, and for the host name before erasing it)
 ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host=ha-01
