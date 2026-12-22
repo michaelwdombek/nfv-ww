@@ -30,6 +30,8 @@
     media_network: "{{ _host.pi_network | default({}, true) }}"
   vars:
     _host: "{{ hostvars[pi_host] }}"
+  # pi_network.wifi.psk: the Wi-Fi password would show in -v output.
+  no_log: "{{ (hostvars[pi_host].pi_network | default({}, true)).wifi is defined }}"
 
 - name: Check the NVMe settings
   ansible.builtin.assert:
@@ -53,11 +55,40 @@
     fail_msg: >-
       {{ pi_host }}: pi_network needs address (with prefix length, e.g. 192.0.2.10/24) and gateway,
       optionally dns (a list), all IPv4; ansible_host must be the same address without the prefix.
+      Only pi_network.wifi without address: DHCP over Wi-Fi.
     quiet: true
   vars:
     _octet: "(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])"
     _ip: "{{ _octet }}([.]{{ _octet }}){3}"
-  when: media_network | length > 0
+  when:
+    - media_network | length > 0
+    - media_network.wifi is undefined or media_network.address is defined or
+      media_network.gateway is defined or media_network.dns is defined
+
+# Wi-Fi: without a cable, a wrong SSID or password leaves the Pi unreachable. The values are
+# never printed (fail_msg names the rules, not the values).
+- name: Check the Wi-Fi settings
+  ansible.builtin.assert:
+    that:
+      - _wifi is mapping
+      - _wifi.ssid | default('') is string
+      - _wifi.ssid | default('') | length in range(1, 33)
+      - _wifi.ssid | default('') is not search(_bad)
+      - _wifi.psk | default('') is string
+      - _wifi.psk | default('') is match('^([\x20-\x7e]{8,63}|[0-9a-fA-F]{64})$')
+      - _wifi.psk | default('') is not search(_bad)
+      - _wifi.security | default('wpa2') in ['wpa2', 'wpa3']
+      - _wifi.hidden | default(false) | type_debug == 'bool'
+    fail_msg: >-
+      {{ pi_host }}: pi_network.wifi needs ssid (1-32 characters) and psk (8-63 printable ASCII
+      characters, or 64 hexadecimal digits; from the vault), neither with control characters
+      or leading/trailing spaces; optionally security (wpa2: WPA2 or WPA2/WPA3 mixed, the default;
+      wpa3: WPA3 only) and hidden (true/false).
+    quiet: true
+  vars:
+    _wifi: "{{ media_network.wifi }}"
+    _bad: '[\x00-\x1f\x7f]|^\s|\s$'
+  when: media_network.wifi is defined
 
 - name: Write the {{ media_target }}
   ansible.builtin.include_tasks: "{{ media_target }}.yml"

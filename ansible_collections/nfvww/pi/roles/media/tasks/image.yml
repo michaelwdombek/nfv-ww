@@ -58,7 +58,7 @@
 - name: Re-read the partition table
   ansible.builtin.include_tasks: reread.yml
 
-# Static address; PCIe connector for boards without HAT+ (e.g. Argon NEO 5).
+# Network profile (static address, Wi-Fi); PCIe connector for boards without HAT+ (e.g. Argon NEO 5).
 - name: Settings on the boot partition
   ansible.builtin.include_tasks: boot_partition.yml
   when: media_network | length > 0 or (media_boot == 'nvme' and (media_pcie_probe or media_pcie_gen3))
@@ -80,14 +80,18 @@
     _host: "{{ hostvars[pi_host] }}"
     _address: "{{ _host.ansible_host | default('') }}"
     _header: "{{ pi_device | basename }} is ready for {{ pi_host }}. Remove it and put it into the Pi."
+    _wifi: "{{ media_network.wifi is defined }}"
     _cable: |
-      1. Cable and power on
+      1. {{ 'Power on (Wi-Fi, no cable)' if _wifi else 'Cable and power on' }}
          Plug in radio sticks (Zigbee) before powering on.
          Address:  {{ _address or 'none planned (set ansible_host in the inventory)' }}
-         {{ _static if media_network | length > 0 else _dhcp }}
+         {{ (_static if media_network.address is defined else _dhcp) ~ (' ' ~ _over_wifi if _wifi else '') }}
     _static: >-
-      Static, already on the disk (gateway {{ media_network.gateway | default('') }}). Use the wired port. If the Pi
+      Static, already on the disk (gateway {{ media_network.gateway | default('') }}).{{ '' if _wifi else ' Use the wired port.' }} If the Pi
       does not answer there after 20 minutes, power it off and on once.
+    _over_wifi: >-
+      Over Wi-Fi "{{ media_network.wifi.ssid | default('') }}". If it never shows up, the SSID or password is
+      probably wrong: plug in a cable (DHCP) and fix it in Settings > System > Network.
     _after_static: "Change the static address in Home Assistant: Settings > System > Network."
     _after_dhcp: "Keep the network on DHCP (the address comes from the reservation)."
     _dhcp: "Give the Pi a fixed address for that: a DHCP reservation for its MAC on your router."
@@ -111,4 +115,4 @@
            encryption key, restore (do not refresh), then log in with the old account.
 
         4. Afterwards
-           {{ _after_static if media_network | length > 0 else _after_dhcp }}
+           {{ _after_static if media_network.address is defined else _after_dhcp }}

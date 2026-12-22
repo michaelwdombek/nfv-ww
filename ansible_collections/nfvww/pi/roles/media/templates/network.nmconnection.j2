@@ -1,15 +1,37 @@
+{# NetworkManager keyfile for Home Assistant OS (CONFIG/network on hassos-boot). Wired, or
+   Wi-Fi with pi_network.wifi. Static IPv4 with pi_network.address, otherwise DHCP.
+   Keyfile values: backslash is the escape character; main.yml refuses control characters
+   and leading/trailing spaces in SSID and password. #}
+{% set _wifi = media_network.wifi | default({}, true) %}
 [connection]
-id=nfvww-static
+id=nfvww-{{ 'wifi' if _wifi else 'static' }}
 uuid={{ ('nfvww.pi network ' ~ pi_host) | to_uuid }}
-type=802-3-ethernet
+type={{ '802-11-wireless' if _wifi else '802-3-ethernet' }}
 autoconnect-priority=100
 llmnr=2
 mdns=2
+{% if _wifi %}
+
+[802-11-wireless]
+mode=infrastructure
+ssid={{ _wifi.ssid | replace('\\', '\\\\') }}
+{% if _wifi.hidden | default(false) | bool %}
+hidden=true
+{% endif %}
+
+[802-11-wireless-security]
+key-mgmt={{ 'sae' if _wifi.security | default('wpa2') == 'wpa3' else 'wpa-psk' }}
+psk={{ _wifi.psk | replace('\\', '\\\\') }}
+{% endif %}
 
 [ipv4]
+{% if media_network.address is defined %}
 method=manual
 address={{ media_network.address }};{{ media_network.gateway }}
 dns={{ media_network.dns | default([media_network.gateway], true) | join(';') }};
+{% else %}
+method=auto
+{% endif %}
 
 [ipv6]
 addr-gen-mode=stable-privacy

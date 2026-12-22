@@ -1,8 +1,9 @@
 ---
 # Home Assistant OS: settings on hassos-boot (partition 1) of the disk just written.
 #
-# pi_network: a NetworkManager profile with a static address in CONFIG/network. haos-config
-# copies it to the data partition on the first boot and then deletes CONFIG.
+# pi_network: a NetworkManager profile in CONFIG/network: wired, or Wi-Fi (pi_network.wifi),
+# with a static address or (Wi-Fi only) DHCP. haos-config copies it to the data partition on the
+# first boot and then deletes CONFIG. Until then the Wi-Fi password is on hassos-boot in plain text.
 #
 # pi_boot: nvme: switch on the PCIe connector in config.txt. HAT+ boards are detected without this; boards without HAT+ (pi_pcie_probe,
 # e.g. Argon NEO 5) need it, or Linux does not see the NVMe. Gen 3 (pi_pcie_gen3) is faster but
@@ -52,11 +53,13 @@
         mode: "0755"
       when: media_network | length > 0
 
-    - name: Static address {{ media_network.address | default('(none)') }}
+    # diff: false - the Wi-Fi password is in the file.
+    - name: Network profile - {{ ('Wi-Fi, ' if media_network.wifi is defined else 'wired, ') ~ media_network.address | default('DHCP') }}
       ansible.builtin.template:
         src: network.nmconnection.j2
-        dest: "{{ media_mnt.path }}/CONFIG/network/nfvww-static"
-        mode: "0644"
+        dest: "{{ media_mnt.path }}/CONFIG/network/nfvww-{{ 'wifi' if media_network.wifi is defined else 'static' }}"
+        mode: "0644"     # vfat: the permissions are those of the mount anyway
+      diff: false
       when: media_network | length > 0
 
   always:
