@@ -96,11 +96,11 @@
     _after_dhcp: "Keep the network on DHCP (the address comes from the reservation)."
     _dhcp: "Give the Pi a fixed address for that: a DHCP reservation for its MAC on your router."
     _nvme: |
-      0. Pi 5 bootloader (once per Pi)
+      0. NVMe into the Pi 5, with no SD card inserted
          The Pi boots from NVMe only with a bootloader that looks for it{{ ' and probes PCIe (pi_pcie_probe)' if media_pcie_probe else '' }}.
-         If not done yet: write the bootloader card and run it on the Pi first:
+         Many do as delivered. If it does not (on HDMI the bootloader keeps trying SD and USB),
+         write the bootloader card, run it on the Pi once, then boot from the NVMe again:
            ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host={{ pi_host }} -e media_target=bootloader
-         Then put the NVMe into the Pi, with no SD card inserted.
 
     media_next_steps:
       haos: |

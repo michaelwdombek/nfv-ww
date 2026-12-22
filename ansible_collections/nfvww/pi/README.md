@@ -62,7 +62,8 @@ pi_network:
 
 `flash.yml` writes it as a NetworkManager profile to `CONFIG/network/` on `hassos-boot`; Home
 Assistant OS imports it on the first boot and deletes `CONFIG`. It only takes effect when
-flashing; later changes: Settings > System > Network. **Not tested on hardware yet.**
+flashing; later changes: Settings > System > Network. Tested on a Pi 5 over Wi-Fi (below); the
+wired profile is imported the same way.
 
 ### Wi-Fi
 
@@ -87,14 +88,17 @@ printable ASCII characters or 64 hexadecimal digits; no control characters, no l
 trailing spaces) and are never printed. Until the first boot the password is on `hassos-boot` in
 plain text, so do not leave the disk lying around. If the Pi never shows up, the SSID or
 password is probably wrong: plug in a cable (DHCP) and fix it in Settings > System > Network.
-**Not tested on hardware yet.**
+Tested on a Raspberry Pi 5 with Home Assistant OS 18.5 (WPA2, static address): it was on the
+network at the first boot.
 
 ## Raspberry Pi 5 with NVMe
 
-**Not tested on hardware yet.** Pieces checked: the bootloader update is built and read back
-on the laptop, and the Home Assistant OS 18.5 image has `hassos-boot` as partition 1 with a
-`config.txt`. Whether Home Assistant OS 18.5 boots from NVMe on a Pi 5 is not stated in the Home
-Assistant documentation; the first run on a real Pi will tell.
+Tested once: Home Assistant OS 18.5 on a Pi 5 in an Argon NEO 5 M.2 NVMe case booted from the
+NVMe **without the bootloader card**, with the bootloader the Pi came with (its settings were not
+read) and `dtparam=pciex1` (from `pi_pcie_probe`) in `config.txt`. Raspberry Pi's documentation
+says the bootloader needs `PCIE_PROBE=1` for boards without HAT+, so a Pi with an older or
+changed bootloader may still need the card (step 3). The card itself is not tested on hardware
+yet: it is built and read back on the laptop.
 
 Host vars:
 
@@ -105,7 +109,12 @@ pi_pcie_probe: true    # NVMe boards without HAT+ (e.g. Argon NEO 5 M.2 NVMe); H
 pi_pcie_gen3: false    # optional, faster, not certified by Raspberry Pi
 ```
 
-1. **Bootloader card** (once per Pi), any SD card:
+1. **Image on the NVMe**: put the SSD into a USB enclosure on the laptop (an NVMe in the
+   laptop's own M.2 slot is refused on purpose) and run `flash.yml` as usual.
+2. SSD into the Pi, no SD card, power on (a screen on HDMI helps), then `homeassistant.yml`. It
+   waits until Home Assistant answers.
+3. **Bootloader card**, only if the Pi does not boot from the NVMe (on HDMI the bootloader
+   screen keeps trying SD and USB). Once per Pi, any SD card:
 
    ```bash
    ansible-playbook ansible_collections/nfvww/pi/playbooks/flash.yml -K -e pi_host=ha-01 -e media_target=bootloader
@@ -123,10 +132,7 @@ pi_pcie_gen3: false    # optional, faster, not certified by Raspberry Pi
    Argon's own script for the NEO 5 sets the same `BOOT_ORDER` and `PCIE_PROBE`, plus
    `BOOT_UART=1`, `WAKE_ON_GPIO=0` and `POWER_OFF_ON_HALT=1`, which this role leaves as they are.
 
-2. **Image on the NVMe**: put the SSD into a USB enclosure on the laptop (an NVMe in the
-   laptop's own M.2 slot is refused on purpose) and run `flash.yml` as usual.
-3. SSD into the Pi, no SD card, power on, then `homeassistant.yml`. It waits until Home
-   Assistant answers.
+   Then the NVMe back in, no SD card, power on.
 
 New bootloader release: change `media_eeprom_commit`, the file name and the checksums in
 `roles/media/defaults/main.yml`.
